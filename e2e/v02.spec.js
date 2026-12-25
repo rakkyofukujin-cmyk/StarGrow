@@ -222,6 +222,12 @@ test('演出が重なっても、大きな回数でも、横にはみ出さな�
     autoCollectOn: false,
   })
   await waitForShootingStar(page, 40_000)
+  // 画面を撮っている間に飛び去らないよう、流れる途中で止める
+  await shootingStar(page).evaluate((element) => {
+    const [flight] = element.getAnimations()
+    flight.pause()
+    flight.currentTime = 1500
+  })
   await walkFor(page, 'right', 700, hasTouch)
   await expect(page.getByTestId('celebration')).toBeAttached()
   await expect(page.getByTestId('blessing')).toBeAttached()

@@ -9,7 +9,12 @@ export const panel = (page, name) => page.getByRole('region', { name, exact: tru
 export const shootingStar = (page) => page.getByTestId('shooting-star')
 export const shop = (page) => page.getByRole('dialog', { name: 'ショップ' })
 export const openShop = (page) => page.getByRole('button', { name: 'ショップ' }).click()
-export const closeDialog = (page) => page.getByRole('button', { name: 'とじる' }).click()
+// 閉じたことがアプリに伝わる（ダイアログが画面から消える）まで待つ。それより前に押したキーは、
+// まだ操作を止めている間なので受け付けられない。本物のキーボードと違い、押し続けても繰り返し入力されない
+export async function closeDialog(page) {
+  await page.getByRole('button', { name: 'とじる' }).click()
+  await expect(page.locator('dialog')).toHaveCount(0)
+}
 export const buyButton = (page, name) => shop(page).getByRole('listitem', { name }).getByRole('button')
 export const lightHandButton = (page) => panel(page, 'ひかりの手').getByRole('button')
 export const readSave = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY)
