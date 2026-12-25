@@ -309,6 +309,9 @@ test.describe('ショップのアイテム', () => {
     await placePieces(page, ONE_PIECE)
     await startPaused(page, { ...RICH, sparkles: 0, carriedPieces: 30, carriedSparkles: 30, items: { basket: 1 } })
     await expect(carry(page)).toHaveText('30 / 90')
+    // 流れ星の上からドラッグを始めると、星をつかまえる操作になる。流れ去るのを待つ
+    await passSeconds(page, 4)
+    await expect(shootingStar(page)).toHaveCount(0)
     await collectAndDeliverPaused(page, hasTouch)
     await expect(sparkles(page)).toHaveText('31')
     await expect(carry(page)).toHaveText('0 / 30')
