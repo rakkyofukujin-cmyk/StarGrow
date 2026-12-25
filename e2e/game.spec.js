@@ -43,13 +43,13 @@ test('最初から遊んで、段階が上がり、ひかりの手を買い、�
   await expect.poll(() => readNumber(sparkles(page))).toBeGreaterThanOrEqual(30)
   await stop()
   expect(await readNumber(sparkles(page))).toBeLessThan(50)
-  await expect(page.getByTestId('stage-level')).toHaveText('段階 1 / 11')
+  await expect(page.getByTestId('stage-level')).toHaveText('段階 1 / 20')
   await expect(page.getByTestId('celebration')).toHaveCount(0)
 
   stop = await startWalking(page, 'left', hasTouch)
   await expect(page.getByTestId('celebration')).toContainText('星の芽', { timeout: 15_000 })
   await stop()
-  await expect(page.getByTestId('stage-level')).toHaveText('段階 2 / 11')
+  await expect(page.getByTestId('stage-level')).toHaveText('段階 2 / 20')
   await expect(field(page)).toHaveAttribute('data-stage', '2')
   await expect(page.getByTestId('celebration')).toHaveCount(0)
 
@@ -57,12 +57,12 @@ test('最初から遊んで、段階が上がり、ひかりの手を買い、�
   await buyButton(page).click()
   await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 1')
   await expect(sparkles(page)).toHaveText(String(before - 50))
-  await expect(page.getByTestId('stage-level')).toHaveText('段階 2 / 11')
+  await expect(page.getByTestId('stage-level')).toHaveText('段階 2 / 20')
 
   await page.reload()
   await expect(sparkles(page)).toHaveText(String(before - 50))
-  await expect(page.getByTestId('stage-level')).toHaveText('段階 2 / 11')
-  await expect(page.getByTestId('stage-remaining')).toContainText(`あと ${500 - before} かけら`)
+  await expect(page.getByTestId('stage-level')).toHaveText('段階 2 / 20')
+  await expect(page.getByTestId('stage-remaining')).toContainText(`あと ${200 - before} かけら`)
   await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 1')
   await expect(page.getByTestId('celebration')).toHaveCount(0)
   stop = await startWalking(page, 'right', hasTouch)
@@ -71,23 +71,32 @@ test('最初から遊んで、段階が上がり、ひかりの手を買い、�
 })
 
 for (const [total, stage, name] of [
-  [499, 3, 'ちび星'],
-  [4_999, 4, 'またたく星'],
-  [29_999, 5, '若い星'],
-  [199_999, 6, 'きらめく星'],
-  [1_499_999, 7, '大きな星'],
-  [9_999_999, 8, '光の輪の星'],
-  [49_999_999, 9, '虹色の星'],
-  [249_999_999, 10, '星座の星'],
-  [999_999_999, 11, '輝く星'],
+  [199, 3, '星のつぼみ'],
+  [599, 4, 'ちび星'],
+  [1_999, 5, 'ほのかな星'],
+  [5_999, 6, 'またたく星'],
+  [19_999, 7, '若い星'],
+  [59_999, 8, '澄んだ星'],
+  [199_999, 9, 'きらめく星'],
+  [599_999, 10, '朝焼けの星'],
+  [1_499_999, 11, '大きな星'],
+  [3_999_999, 12, '青い星'],
+  [9_999_999, 13, '光の輪の星'],
+  [24_999_999, 14, '二重の輪の星'],
+  [49_999_999, 15, '虹色の星'],
+  [99_999_999, 16, 'オーロラの星'],
+  [199_999_999, 17, '星座の星'],
+  [349_999_999, 18, '銀河の星'],
+  [599_999_999, 19, '天の川の星'],
+  [999_999_999, 20, '輝く星'],
 ]) {
   test(`累計${total + 1}で段階${stage}「${name}」に育つ`, async ({ page, hasTouch }, testInfo) => {
     await placePieces(page, ONE_PIECE)
     await startFrom(page, { sparkles: 0, totalSparkles: total, stage: stage - 1, lightHandLevel: 0 })
-    await expect(page.getByTestId('stage-level')).toHaveText(`段階 ${stage - 1} / 11`)
+    await expect(page.getByTestId('stage-level')).toHaveText(`段階 ${stage - 1} / 20`)
     await collectOne(page, hasTouch)
     await expect(page.getByTestId('celebration')).toContainText(name)
-    await expect(page.getByTestId('stage-level')).toHaveText(`段階 ${stage} / 11`)
+    await expect(page.getByTestId('stage-level')).toHaveText(`段階 ${stage} / 20`)
     await expect(field(page)).toHaveAttribute('data-stage', String(stage))
     await expect(page.getByTestId('celebration')).toHaveCount(0)
     await page.screenshot({ path: testInfo.outputPath(`stage-${stage}.png`) })
@@ -96,9 +105,9 @@ for (const [total, stage, name] of [
 
 test('ひかりの手を最大まで買える', async ({ page, hasTouch }) => {
   await placePieces(page, ONE_PIECE)
-  await startFrom(page, { sparkles: 100_000_000, totalSparkles: 100_000_000, lightHandLevel: 8 })
+  await startFrom(page, { sparkles: 400_000_000, totalSparkles: 400_000_000, lightHandLevel: 8 })
   await buyButton(page).click()
-  await expect(sparkles(page)).toHaveText('80,000,000')
+  await expect(sparkles(page)).toHaveText('300,000,000')
   await buyButton(page).click()
   await expect(sparkles(page)).toHaveText('0')
   await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 10')
@@ -148,7 +157,7 @@ test('横にはみ出さず、フィールドと購入ボタンが画面内に�
   await placePieces(page, ONE_PIECE)
   for (const save of [
     { sparkles: 0, totalSparkles: 0, stage: 1, lightHandLevel: 0 },
-    { sparkles: 1_234_567_890, totalSparkles: 1_234_567_890, stage: 11, lightHandLevel: 9, shop: { bag: 5 } },
+    { sparkles: 1_234_567_890, totalSparkles: 1_234_567_890, stage: 20, lightHandLevel: 9, shop: { bag: 10 } },
   ]) {
     await startFrom(page, save)
     await collectOne(page, hasTouch)

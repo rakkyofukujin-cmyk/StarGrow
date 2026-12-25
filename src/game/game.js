@@ -56,9 +56,9 @@ const shopItem = (id) => SHOP_ITEMS.find((item) => item.id === id)
 const floor = (value) => Math.floor(value + 1e-6)
 const ceil = (value) => Math.ceil(value - 1e-6)
 
-// 商品のレベルによる伸び（未購入なら0）
+// 商品のいまのレベルでの効果（未購入なら0）
 export function shopBonus(state, id) {
-  return shopItem(id).perLevel * state.shop[id]
+  return shopItem(id).effects[state.shop[id] - 1] ?? 0
 }
 
 // 拾ったかけら1個あたりの量
@@ -72,6 +72,11 @@ export function playerSpeed(state) {
 
 export function pickupRange(state) {
   return FIELD.pickupRange * (1 + shopBonus(state, 'range'))
+}
+
+// フィールドに出すかけらの数
+export function fieldPieceCount(state) {
+  return FIELD.pieceCount + shopBonus(state, 'fieldPieces')
 }
 
 function addSparkles(state, gain) {
@@ -90,7 +95,12 @@ export function collectPieces(state, count) {
   const every = blessingInterval(state)
   const progress = state.blessingPieces + count
   const next = { ...state, totalPieces: state.totalPieces + count, blessingPieces: progress % every }
-  return addSparkles(next, gain * (count + Math.floor(progress / every) * BLESSING.bonusPieces))
+  return addSparkles(next, gain * (count + Math.floor(progress / every) * blessingBonusPieces(state)))
+}
+
+// 星座の加護のボーナスが、かけら何個ぶんか
+export function blessingBonusPieces(state) {
+  return BLESSING.bonusPieces + shopBonus(state, 'crown')
 }
 
 // 星座の加護をもらうのに拾う個数
@@ -134,15 +144,30 @@ export function buyLightHand(state) {
   }
 }
 
-// 以下2つの random は 0以上1未満の乱数
-export function shootingStarDelay(random) {
-  const { minDelayMs, maxDelayMs } = SHOOTING_STAR_TIMING
-  return minDelayMs + random * (maxDelayMs - minDelayMs)
+const sum = (values) => values.reduce((total, value) => total + value, 0)
+
+// 流れ星の種類ごとの出やすさ（SHOOTING_STARS と同じ順）
+function shootingStarWeights(state) {
+  const luck = shopBonus(state, 'starLuck')
+  return SHOOTING_STARS.map(({ weight, lucky }) => weight + (lucky ? luck : 0))
 }
 
-export function pickShootingStar(random) {
-  let rest = random * SHOOTING_STARS.reduce((sum, { weight }) => sum + weight, 0)
-  return SHOOTING_STARS.find(({ weight }) => (rest -= weight) < 0)
+// 以下2つの random は 0以上1未満の乱数
+export function shootingStarDelay(state, random) {
+  const { minDelayMs, maxDelayMs } = SHOOTING_STAR_TIMING
+  return (minDelayMs + random * (maxDelayMs - minDelayMs)) * (1 - shopBonus(state, 'starRate'))
+}
+
+export function pickShootingStar(state, random) {
+  const weights = shootingStarWeights(state)
+  let rest = random * sum(weights)
+  return SHOOTING_STARS.find((_, i) => (rest -= weights[i]) < 0)
+}
+
+// 流れる星が、大きな流れ星か金の流れ星である割合（0〜1）
+export function luckyStarRatio(state) {
+  const weights = shootingStarWeights(state)
+  return sum(weights.filter((_, i) => SHOOTING_STARS[i].lucky)) / sum(weights)
 }
 
 export function catchShootingStar(state, { id, bonusPieces, minBonus }) {
@@ -198,8 +223,13 @@ export function toggleStarHelper(state) {
   return state.starHelperOwned ? { ...state, starHelperOn: !state.starHelperOn } : state
 }
 
+// 星の手伝いが1個拾ったときの量の、自分で拾ったときに対する割合
+export function helperGainRatio(state) {
+  return STAR_HELPER.gainRatio + shopBonus(state, 'helperGain')
+}
+
 export function helperGain(state) {
-  return Math.max(STAR_HELPER.minGain, Math.floor(gainPerPiece(state) * STAR_HELPER.gainRatio))
+  return Math.max(STAR_HELPER.minGain, floor(gainPerPiece(state) * helperGainRatio(state)))
 }
 
 // 星の手伝いの動きの速さ（1がもとの速さ）
@@ -296,7 +326,8 @@ export function offlinePerSecond(state) {
 }
 
 export function offlineMaxMs(state) {
-  return OFFLINE.maxMs + shopItem('offlineBoost').maxMsPerLevel * state.shop.offlineBoost
+  const hours = (shopItem('offlineBoost').hours[state.shop.offlineBoost - 1] ?? 0) + shopBonus(state, 'offlineHours')
+  return OFFLINE.maxMs + hours * 60 * 60 * 1000
 }
 
 export function maxOfflineSparkles(state) {

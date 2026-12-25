@@ -24,12 +24,14 @@ import {
   catchShootingStar,
   claimOffline,
   collectPieces,
+  fieldPieceCount,
   gainPerPiece,
   helperCollect,
   helperPace,
   offlineMaxMs,
   pickupRange,
   playerSpeed,
+  shopBonus,
   toggleAutoBuy,
   toggleAutoBuyTarget,
   toggleAutoCollect,
@@ -103,6 +105,8 @@ export default function App() {
             stage={game.stage}
             speed={playerSpeed(game)}
             range={pickupRange(game)}
+            pull={shopBonus(game, 'pull')}
+            pieceCount={fieldPieceCount(game)}
             helping={game.starHelperOn}
             helperPace={helperPace(game)}
             inputDisabled={dialogOpen}
@@ -145,7 +149,7 @@ export default function App() {
         )}
       </main>
       {/* 図鑑やショップ、おやすみ進行の表示を見ている間は、気づかずに見逃さないよう流れ星を止める */}
-      {!dialogOpen && <ShootingStars onCatch={handleCatch} />}
+      {!dialogOpen && <ShootingStars game={game} onCatch={handleCatch} />}
       {bookOpen && <Book shootingStars={game.shootingStars} onClose={() => setBookOpen(false)} />}
       {shopOpen && (
         <Shop

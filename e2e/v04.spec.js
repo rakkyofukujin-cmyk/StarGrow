@@ -12,18 +12,13 @@ import {
   shop,
   sparkles,
   startFrom,
+  startPaused,
   startWalking,
   walkFor,
   watchErrors,
 } from './helpers.js'
 
 const shopButton = (page) => page.getByRole('button', { name: 'ショップ' })
-// 時計を止めて始め、歩く時間をテストだけで決める
-async function startPaused(page, save) {
-  await page.clock.install()
-  await startFrom(page, save)
-  await page.clock.pauseAt(Date.now() + 60_000)
-}
 
 test.describe('移動', () => {
   watchErrors(test)
@@ -92,15 +87,17 @@ test.describe('ショップ', () => {
   watchErrors(test)
 
   test('値段が段階的に上がり、足りないと買えず、最大レベルで止まり、再読み込みでも残る', async ({ page }) => {
-    await startFrom(page, { sparkles: 16_842_150, totalSparkles: 16_842_150, stage: 7 })
+    await startFrom(page, { sparkles: 159_149_150, totalSparkles: 159_149_150, stage: 16 })
     await shopButton(page).click()
-    await expect(page.getByTestId('shop-sparkles')).toHaveText('16,842,150')
-    let left = 16_842_150
-    for (const [i, cost] of [100, 2_000, 40_000, 800_000, 16_000_000].entries()) {
+    await expect(page.getByTestId('shop-sparkles')).toHaveText('159,149,150')
+    let left = 159_149_150
+    for (const [i, cost] of [
+      100, 4_000, 25_000, 120_000, 500_000, 1_500_000, 5_000_000, 12_000_000, 40_000_000, 100_000_000,
+    ].entries()) {
       await expect(buyButton(page, 'すばやい足')).toHaveText(`${cost.toLocaleString('ja-JP')} かけらで買う`)
       await buyButton(page, 'すばやい足').click()
       left -= cost
-      await expect(page.getByTestId('shop-level-speed')).toHaveText(`Lv ${i + 1} / 5`)
+      await expect(page.getByTestId('shop-level-speed')).toHaveText(`Lv ${i + 1} / 10`)
       await expect(page.getByTestId('shop-sparkles')).toHaveText(left.toLocaleString('ja-JP'))
     }
     await expect(buyButton(page, 'すばやい足')).toHaveText('最大レベル')
@@ -110,30 +107,30 @@ test.describe('ショップ', () => {
     await expect(buyButton(page, 'かがやく袋')).toBeDisabled()
     await closeDialog(page)
     await expect(sparkles(page)).toHaveText('50')
-    await expect(page.getByTestId('stage-level')).toHaveText('段階 8 / 11')
+    await expect(page.getByTestId('stage-level')).toHaveText('段階 16 / 20')
 
     await page.reload()
     await shopButton(page).click()
-    await expect(page.getByTestId('shop-level-speed')).toHaveText('Lv 5 / 5')
+    await expect(page.getByTestId('shop-level-speed')).toHaveText('Lv 10 / 10')
     await page.keyboard.press('Escape')
     await expect(shop(page)).toHaveCount(0)
   })
 
   for (const { name, places, before, after } of [
-    // 速さ5で2秒歩くと、拾える範囲1.2を足して、およそ11.2先まで届く。+50%なら16.2先まで
+    // 速さ5で2秒歩くと、拾える範囲1.2を足して、およそ11.2先まで届く。+75%ならフィールドの端まで
     { name: 'すばやい足', places: [[5, 0], [9, 0], [13, 0], [15, 0]], before: 2, after: 4 },
-    // 通り道から2離れたかけらは、範囲1.2では拾えず、2.4なら拾える
+    // 通り道から2離れたかけらは、範囲1.2では拾えず、3なら拾える
     { name: 'ひろい手', places: [[5, 0], [5, 2], [7, -2]], before: 1, after: 3 },
-    { name: 'かがやく袋', places: [[5, 0]], before: 1, after: 6 },
+    { name: 'かがやく袋', places: [[5, 0]], before: 1, after: 11 },
   ]) {
     test(`${name}を買うと、同じ道を同じ時間歩いても多く集まる`, async ({ page, hasTouch }) => {
       await placePieces(page, places)
-      await startPaused(page, { sparkles: 100_000_000, totalSparkles: 100_000_000, stage: 5 })
+      await startPaused(page, { sparkles: 1_000_000_000, totalSparkles: 1_000_000_000, stage: 20 })
       await walkFor(page, 'right', 2000, hasTouch)
-      await expect(sparkles(page)).toHaveText((100_000_000 + before).toLocaleString('ja-JP'))
+      await expect(sparkles(page)).toHaveText((1_000_000_000 + before).toLocaleString('ja-JP'))
 
       await shopButton(page).click()
-      for (let i = 0; i < 5; i += 1) await buyButton(page, name).click()
+      for (let i = 0; i < 10; i += 1) await buyButton(page, name).click()
       await expect(buyButton(page, name)).toBeDisabled()
       await closeDialog(page)
       const left = await readNumber(sparkles(page))
@@ -144,7 +141,7 @@ test.describe('ショップ', () => {
   }
 
   test('買ったあとは自動購入の対象にも選べる', async ({ page }) => {
-    await startPaused(page, { sparkles: 2200, totalSparkles: 2200, stage: 3 })
+    await startPaused(page, { sparkles: 4200, totalSparkles: 4200, stage: 5 })
     await expect(page.getByRole('switch', { name: '自動購入' })).toHaveCount(0)
     await shopButton(page).click()
     await buyButton(page, 'すばやい足').click()
@@ -157,7 +154,7 @@ test.describe('ショップ', () => {
   })
 
   test('ショップが画面に収まり、横にはみ出さない', async ({ page }, testInfo) => {
-    await startFrom(page, { sparkles: 1_234_567_890, totalSparkles: 1_234_567_890, stage: 11, lightHandLevel: 10, shop: { speed: 4, bag: 5, offlineBoost: 4 } })
+    await startFrom(page, { sparkles: 1_234_567_890, totalSparkles: 1_234_567_890, stage: 20, lightHandLevel: 10, shop: { speed: 9, bag: 10, offlineBoost: 9 } })
     await shopButton(page).click()
     await expectNoOverflow(page, '.shop, .shop *')
     await expect(page.getByRole('button', { name: 'とじる' })).toBeInViewport({ ratio: 1 })
@@ -188,8 +185,8 @@ test.describe('セーブデータの引き継ぎ', () => {
       savedAt: Date.now(),
     })
     await expect(sparkles(page)).toHaveText('1,234')
-    await expect(page.getByTestId('stage-level')).toHaveText('段階 3 / 11')
-    await expect(page.getByTestId('stage-remaining')).toContainText('あと 2,655 かけら')
+    await expect(page.getByTestId('stage-level')).toHaveText('段階 5 / 20')
+    await expect(page.getByTestId('stage-remaining')).toContainText('あと 3,655 かけら')
     await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 2')
     await expect(page.getByTestId('total-pieces')).toHaveText('累計 150 個')
     await expect(page.getByTestId('auto-collect-status')).toHaveText('お休み中')
@@ -210,7 +207,7 @@ test.describe('セーブデータの引き継ぎ', () => {
   test('v0.1のセーブデータでも開ける', async ({ page }) => {
     await startFrom(page, { version: 1, sparkles: 12, totalSparkles: 262, stage: 3, lightHandLevel: 2 })
     await expect(sparkles(page)).toHaveText('12')
-    await expect(page.getByTestId('stage-level')).toHaveText('段階 2 / 11')
+    await expect(page.getByTestId('stage-level')).toHaveText('段階 3 / 20')
     await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 2')
   })
 })

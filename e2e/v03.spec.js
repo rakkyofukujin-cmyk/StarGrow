@@ -105,9 +105,9 @@ test('自動購入は強化を1回買うと使えるようになり、選んだ�
   await passSeconds(page, 1)
   await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 2')
   await passSeconds(page, 10)
-  // Lv 5 には足りないので、Lv 4 で止まる
-  await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 4')
-  await expect(sparkles(page)).toHaveText('3,000')
+  // Lv 4 には足りないので、Lv 3 で止まる
+  await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 3')
+  await expect(sparkles(page)).toHaveText('7,300')
   await expect(page.getByTestId('auto-buy-status')).toHaveText('ほしのかけらが貯まると、選んだ強化を買います')
   await expect(page.getByTestId('auto-collect-status')).toHaveText('未解放')
   await expect(page.getByTestId('star-helper-status')).toHaveText('未解放')
@@ -116,7 +116,7 @@ test('自動購入は強化を1回買うと使えるようになり、選んだ�
   await autoBuySwitch(page).click()
   await target(page, '星の手伝い').check()
   await passSeconds(page, 5)
-  await expect(sparkles(page)).toHaveText('3,000')
+  await expect(sparkles(page)).toHaveText('7,300')
   await page.reload()
   await expect(autoBuySwitch(page)).toHaveAttribute('aria-checked', 'false')
   await expect(target(page, '星の手伝い')).toBeChecked()
@@ -127,13 +127,13 @@ test('自動購入は強化を1回買うと使えるようになり、選んだ�
   await expect(autoBuySwitch(page)).toHaveAttribute('aria-checked', 'true')
   await passSeconds(page, 1)
   await expect(page.getByTestId('star-helper-status')).toHaveText('手伝っています')
-  await expect(sparkles(page)).toHaveText('1,000')
+  await expect(sparkles(page)).toHaveText('5,300')
   await expect(page.getByTestId('auto-collect-status')).toHaveText('未解放')
 })
 
 test('自動購入は、選んだ強化を最大まで買い終わると知らせる', async ({ page }) => {
   await startFrom(page, {
-    sparkles: 80_000_007,
+    sparkles: 300_000_007,
     totalSparkles: 500_000_000,
     lightHandLevel: 9,
     autoBuyOn: true,
@@ -166,10 +166,10 @@ test('閉じていた時間ぶんのほしのかけらを受け取れて、星�
 })
 
 test('おやすみ進行は2時間ぶんまでで、星は弱らない。Escキーで閉じても受け取れる', async ({ page }) => {
-  await startFrom(page, { sparkles: 0, totalSparkles: 1_000_000_000, stage: 11, lightHandLevel: 3 })
+  await startFrom(page, { sparkles: 0, totalSparkles: 1_000_000_000, stage: 20, lightHandLevel: 3 })
   await closeAndReopen(page, 72 * HOUR)
   await expect(page.getByTestId('offline-message')).toContainText('720個')
-  await expect(page.getByTestId('stage-level')).toHaveText('段階 11 / 11')
+  await expect(page.getByTestId('stage-level')).toHaveText('段階 20 / 20')
   await page.keyboard.press('Escape')
   await expect(sparkles(page)).toHaveText('720')
   expect(await readSave(page)).toMatchObject({ offlineSparkles: 0, sparkles: 720 })
@@ -231,7 +231,7 @@ test('v0.3の画面が横にはみ出さない', async ({ page }, testInfo) => {
   await startFrom(page, {
     sparkles: 1_234_567_890,
     totalSparkles: 1_234_567_890,
-    stage: 11,
+    stage: 20,
     lightHandLevel: 9,
     shop: { bag: 5, autoBoost: 5, helperBoost: 5, offlineBoost: 5 },
     totalPieces: 1234,

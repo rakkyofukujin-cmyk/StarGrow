@@ -4,10 +4,12 @@ import {
   autoCollect,
   collectPieces,
   createInitialState,
+  fieldPieceCount,
   helperCollect,
   helperPace,
   pickupRange,
   playerSpeed,
+  shopBonus,
 } from './game.js'
 import { clampToField, createWorld, stepWorld } from './world.js'
 
@@ -143,6 +145,28 @@ describe('かけらを拾う', () => {
   })
 })
 
+describe('ショップで増えるしくみ', () => {
+  it('引き寄せの距離があると、歩いている間だけ、範囲の外のかけらも拾える', () => {
+    const aside = [[5, 2]]
+    expect(run(worldWith(aside), 1.5, { direction: RIGHT }).collected).toBe(0)
+    expect(run(worldWith(aside), 1.5, { direction: RIGHT, pull: 2 }).collected).toBe(1)
+    const still = worldWith([[2, 0]])
+    expect(run(still, 5, { pull: 2 }).collected).toBe(0)
+    expect(still.pieces[0]).toMatchObject({ x: 2, z: 0 })
+  })
+
+  it('かけらの数が増えると、いまあるかけらはそのままで、足りないぶんだけ新しく現れる', () => {
+    const world = createWorld(seeded(3))
+    const before = structuredClone(world.pieces)
+    stepWorld(world, options({ pieceCount: FIELD.pieceCount + 6 }), DT, seeded(4))
+    expect(world.pieces).toHaveLength(FIELD.pieceCount + 6)
+    expect(world.pieces.slice(0, FIELD.pieceCount)).toEqual(before)
+    for (const piece of world.pieces) expect(lengthOf(piece)).toBeGreaterThanOrEqual(FIELD.minSpawnDistance)
+    stepWorld(world, options({ pieceCount: FIELD.pieceCount + 6 }), DT, seeded(4))
+    expect(world.pieces).toHaveLength(FIELD.pieceCount + 6)
+  })
+})
+
 describe('星の手伝い', () => {
   it('いちばん近いかけらから拾いに行き、拾うたびに少し休む', () => {
     const world = worldWith([[-6.5, 1], [6, 1]])
@@ -173,7 +197,7 @@ describe('遊びごたえ', () => {
         .filter(({ hiddenSec }) => hiddenSec === 0)
         .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))
       world.target = nearest ? { x: nearest.x, z: nearest.z } : null
-      const values = options({ speed: playerSpeed(state), range: pickupRange(state) })
+      const values = options({ speed: playerSpeed(state), range: pickupRange(state), pull: shopBonus(state, 'pull'), pieceCount: fieldPieceCount(state) })
       now = collectPieces(now, stepWorld(world, values, DT, random).collected.length)
     }
     return (now.sparkles - state.sparkles) / 60
@@ -194,7 +218,7 @@ describe('遊びごたえ', () => {
       // 自動の商品だけを最大まで買い、歩くための商品をひとつも買っていないとき。
       // かけら1個あたりの量が1のままだと、自動の量の下限（1）が効いて逆転しうるので除く
       if (lightHandLevel === 0) return
-      const boosted = { ...state, shop: { ...base.shop, autoBoost: 5, helperBoost: 5 } }
+      const boosted = { ...state, shop: { ...base.shop, autoBoost: 10, helperBoost: 10, helperGain: 10 } }
       expect(manualPerSecond(boosted)).toBeGreaterThan(automaticPerSecond(boosted))
     },
   )
@@ -206,11 +230,18 @@ describe('遊びごたえ', () => {
     }
     expect(helped(1)).toBeGreaterThan(helped(0))
     expect(helped(5)).toBeGreaterThan(helped(0) * 1.6)
+    expect(helped(10)).toBeGreaterThan(helped(5))
   })
 
-  it.each(['speed', 'range', 'bag'])('ショップの %s を買うと、1分に集まる量が増える', (id) => {
+  it.each([
+    ['speed', 1.2],
+    ['range', 1.2],
+    ['bag', 1.2],
+    ['pull', 1.1],
+    ['fieldPieces', 1.1],
+  ])('ショップの %s を最大まで買うと、1分に集まる量が%f倍より多くなる', (id, times) => {
     const base = createInitialState()
-    const bought = { ...base, shop: { ...base.shop, [id]: 5 } }
-    expect(manualPerSecond(bought)).toBeGreaterThan(manualPerSecond(base) * 1.2)
+    const bought = { ...base, shop: { ...base.shop, [id]: 10 } }
+    expect(manualPerSecond(bought)).toBeGreaterThan(manualPerSecond(base) * times)
   })
 })

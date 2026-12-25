@@ -2,8 +2,12 @@ import { useEffect, useRef } from 'react'
 import { SHOP_ITEMS } from '../game/balance.js'
 import {
   autoCollectPerSecond,
+  blessingBonusPieces,
   blessingInterval,
   canBuyShopItem,
+  fieldPieceCount,
+  helperGainRatio,
+  luckyStarRatio,
   nextShopCost,
   offlineMaxMs,
   offlinePerSecond,
@@ -33,6 +37,13 @@ const EFFECTS = {
   },
   helperBoost: { label: '星の手伝いの速さ', format: percent },
   offlineBoost: { label: 'おやすみ中 1時間に', format: offline },
+  fieldPieces: { label: 'フィールドのかけら', format: (state) => `${fieldPieceCount(state)}個` },
+  pull: { label: '歩くとかけらを引き寄せる距離', format: (state) => `+${shopBonus(state, 'pull')}` },
+  crown: { label: '星座の加護のボーナス', format: (state) => `かけら${blessingBonusPieces(state)}個ぶん` },
+  starRate: { label: '流れ星が流れるまでの時間', format: (state) => `-${Math.round(shopBonus(state, 'starRate') * 100)}%` },
+  starLuck: { label: '大きな・金の流れ星の割合', format: (state) => `${Math.round(luckyStarRatio(state) * 100)}%` },
+  helperGain: { label: '星の手伝いが拾う量', format: (state) => `${Math.round(helperGainRatio(state) * 100)}%` },
+  offlineHours: { label: 'おやすみ進行の上限', format: (state) => `${offlineMaxMs(state) / HOUR_MS}時間` },
 }
 
 const REQUIRED_NAMES = { autoCollect: 'ちいさな流れ星', starHelper: '星の手伝い' }
