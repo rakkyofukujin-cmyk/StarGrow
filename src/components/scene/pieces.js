@@ -156,15 +156,16 @@ export function createPieces(shared) {
     new ShaderMaterial({ vertexShader: POOL_VERTEX, fragmentShader: POOL_FRAGMENT, uniforms: { uFog }, ...additive }),
     MAX_PIECES,
   )
-  // ひかりのコンパスを使っている間だけ見える、かけらの場所の光の柱
+  // ひかりのコンパスを使っている間だけ見える、かけらの場所の光の柱。ショップや木のうしろにあっても、透けて見える
   const beam = new Color('#9fe8ff')
   const pillars = new InstancedMesh(
     painted(new CylinderGeometry(0.03, 0.06, 7, 6, 4, true).translate(0, 3.5, 0), (x, y) =>
       beam.clone().multiplyScalar(1 - y / 9),
     ),
-    new MeshBasicMaterial({ vertexColors: true, opacity: 0.75, fog: false, ...additive }),
+    new MeshBasicMaterial({ vertexColors: true, opacity: 0.75, fog: false, depthTest: false, ...additive }),
     MAX_PIECES,
   )
+  pillars.renderOrder = 1
   const meshes = [stars, glows, pools, pillars]
   for (const mesh of meshes) {
     // 場所はどれも同じなので、計算と転送は1回ですませる

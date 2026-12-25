@@ -16,13 +16,13 @@ async function countDraws(page) {
         return original.apply(this, args)
       }
     }
-    const request = window.requestAnimationFrame.bind(window)
-    window.requestAnimationFrame = (callback) =>
-      request((now) => {
-        draws = 0
-        callback(now)
-        if (draws > 0) window.drawsPerFrame = draws
-      })
+    // 1コマを描き始めるたびに、画面を1回消す
+    const clear = WebGL2RenderingContext.prototype.clear
+    WebGL2RenderingContext.prototype.clear = function clearFrame(...args) {
+      if (draws > 0) window.drawsPerFrame = draws
+      draws = 0
+      return clear.apply(this, args)
+    }
   })
   return async () => {
     await expect.poll(() => page.evaluate(() => window.drawsPerFrame ?? 0)).toBeGreaterThan(0)
@@ -60,9 +60,9 @@ test.describe('重くならないこと', () => {
 
 test('拾ったかけらと同じ色のきらめきが出る', async ({ page, hasTouch }) => {
   // 番号が1つめのかけらは手前、2つめは遠くに置く
-  await placePieces(page, [[2, 0], [-12, 0]])
+  await placePieces(page, [[4, 0], [-12, 0]])
   await startPaused(page, { sparkles: 0 })
-  await walkFor(page, 'right', 300, hasTouch)
+  await walkFor(page, 'right', 650, hasTouch)
   await expect(carry(page)).toHaveText('1 / 30')
   const burst = page.locator('.burst')
   await expect(burst).toHaveCount(1)
