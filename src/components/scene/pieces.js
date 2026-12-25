@@ -5,14 +5,13 @@ import {
   CylinderGeometry,
   InstancedBufferAttribute,
   InstancedMesh,
-  MeshBasicMaterial,
   Object3D,
   PlaneGeometry,
   ShaderMaterial,
 } from 'three'
 import { FIELD, SKILLS } from '../../game/balance.js'
 import { pieceLook } from '../pieceLooks.js'
-import { FOG_FADE, gemStarGeometry, painted } from './kit.js'
+import { flatMaterial, FOG_FADE, gemStarGeometry, painted, screenColor } from './kit.js'
 
 export const PIECE_HEIGHT = 0.7
 const MAX_PIECES = FIELD.pieceCount + Math.max(...SKILLS.find(({ id }) => id === 'fieldPieces').effects)
@@ -43,7 +42,6 @@ const STAR_FRAGMENT = /* glsl */ `
     float shine = pow(max(0.0, dot(normal, vec3(0.2, 0.42, 0.885))), 24.0);
     vec3 color = vColor * (0.62 + 0.7 * light) + vec3(0.03 + shine * 0.6);
     gl_FragColor = vec4(mix(uFogColor, color, fogFade(vAway, 0.35)), 1.0);
-    #include <colorspace_fragment>
   }
 `
 
@@ -90,7 +88,6 @@ const GLOW_FRAGMENT = /* glsl */ `
     float around = smoothstep(0.05, 0.4, length(vPlace));
     float light = edge * edge * (0.25 + 0.75 * around) * vSoft + cross * edge * vFlare * (0.35 + 0.65 * around);
     gl_FragColor = vec4(mix(vColor, vec3(1.0), min(1.0, cross * edge * vFlare) * 0.4), min(1.0, light));
-    #include <colorspace_fragment>
   }
 `
 
@@ -118,7 +115,6 @@ const POOL_FRAGMENT = /* glsl */ `
   void main() {
     float edge = max(0.0, 1.0 - length(vPlace));
     gl_FragColor = vec4(vColor, edge * edge * vLight);
-    #include <colorspace_fragment>
   }
 `
 
@@ -127,7 +123,7 @@ export function createPieces(shared) {
   const color = new Color()
   const perPiece = (size, read) =>
     new InstancedBufferAttribute(new Float32Array(looks.flatMap((look, id) => read(look, id))), size)
-  const colors = perPiece(3, (look) => color.set(look.color).toArray())
+  const colors = perPiece(3, (look) => screenColor(look.color, color).toArray())
   const { uTime, uFog, uFogColor } = shared
   const additive = { transparent: true, depthWrite: false, blending: AdditiveBlending }
 
@@ -162,7 +158,7 @@ export function createPieces(shared) {
     painted(new CylinderGeometry(0.03, 0.06, 7, 6, 4, true).translate(0, 3.5, 0), (x, y) =>
       beam.clone().multiplyScalar(1 - y / 9),
     ),
-    new MeshBasicMaterial({ vertexColors: true, opacity: 0.75, fog: false, depthTest: false, ...additive }),
+    flatMaterial(shared, { opacity: 0.75, fogged: false, additive: true, depthTest: false }),
     MAX_PIECES,
   )
   pillars.renderOrder = 1

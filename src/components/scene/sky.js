@@ -2,14 +2,12 @@
 // どれだけ歩いても近づかないよう、全体が主人公についてくる。
 import {
   AdditiveBlending,
-  BackSide,
   BufferAttribute,
   BufferGeometry,
   Color,
   DoubleSide,
   Group,
   Mesh,
-  MeshBasicMaterial,
   PlaneGeometry,
   ShaderMaterial,
   SphereGeometry,
@@ -17,7 +15,7 @@ import {
   SpriteMaterial,
   Vector3,
 } from 'three'
-import { canvasTexture, createGlints, FOG_COLOR, merged, painted, scatter } from './kit.js'
+import { canvasTexture, createGlints, flatMaterial, FOG_COLOR, merged, painted, scatter, screenColor } from './kit.js'
 
 const DOME_RADIUS = 150
 const STAR_COUNT = 950
@@ -41,10 +39,10 @@ function skyColor(x, y, z) {
   return color.lerp(MILKY, Math.max(0, 1 - away / 0.24) ** 1.5 * 0.42)
 }
 
-function createDome() {
+function createDome(shared) {
   const dome = new Mesh(
     painted(new SphereGeometry(DOME_RADIUS, 64, 28, 0, Math.PI * 2, 0, Math.PI * 0.55), skyColor, { keepIndex: true }),
-    new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false, dithering: true }),
+    flatMaterial(shared, { fogged: false, depthWrite: false }),
   )
   // 地面や山に隠れるところを塗らずにすむよう、不透明なもののいちばんあとに描く
   dome.renderOrder = 10
@@ -90,7 +88,9 @@ function createStars(shared) {
 
 function moonTexture() {
   return canvasTexture(256, 256, (context) => {
-    const halo = context.createRadialGradient(128, 128, 40, 128, 128, 128)
+    // 光の輪の外側の、何も見えないところまで描かないよう、中央を大きくして使う
+    context.setTransform(1.4, 0, 0, 1.4, 128 * (1 - 1.4), 128 * (1 - 1.4))
+    const halo = context.createRadialGradient(128, 128, 40, 128, 128, 91)
     halo.addColorStop(0, 'rgba(255,240,200,0.55)')
     halo.addColorStop(0.3, 'rgba(255,228,190,0.18)')
     halo.addColorStop(1, 'rgba(255,220,200,0)')
@@ -116,7 +116,7 @@ function moonTexture() {
 function createMoon() {
   const moon = new Sprite(new SpriteMaterial({ map: moonTexture(), fog: false, depthWrite: false }))
   moon.position.copy(MOON)
-  moon.scale.setScalar(40)
+  moon.scale.setScalar(40 / 1.4)
   moon.renderOrder = 1
   return moon
 }
@@ -144,7 +144,6 @@ const AURORA_FRAGMENT = /* glsl */ `
     float rise = smoothstep(0.0, 0.14, vUv.y) * pow(1.0 - vUv.y, 1.6);
     float ends = smoothstep(0.0, 0.3, vUv.x) * smoothstep(1.0, 0.7, vUv.x);
     gl_FragColor = vec4(mix(uLow, uHigh, smoothstep(0.1, 0.75, vUv.y)), rise * streak * ends * 0.5);
-    #include <colorspace_fragment>
   }
 `
 
@@ -161,7 +160,7 @@ function createAurora(shared, { from, to, low, high, bottom, top }) {
     new ShaderMaterial({
       vertexShader: AURORA_VERTEX,
       fragmentShader: AURORA_FRAGMENT,
-      uniforms: { uTime: shared.uTime, uLow: { value: new Color(low) }, uHigh: { value: new Color(high) } },
+      uniforms: { uTime: shared.uTime, uLow: { value: screenColor(low) }, uHigh: { value: screenColor(high) } },
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
@@ -199,12 +198,12 @@ function ridge({ radius, base, sway, seed, color }) {
   return painted(geometry, (x, y) => foot.clone().lerp(peak, Math.min(1, Math.max(0, y / base))))
 }
 
-function createMountains() {
+function createMountains(shared) {
   const geometry = merged([
     ridge({ radius: 132, base: 11, sway: 6, seed: 1.3, color: '#4b4a96' }),
     ridge({ radius: 118, base: 6, sway: 4, seed: 4.1, color: '#2f3278' }),
   ])
-  const mountains = new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true, fog: false, side: DoubleSide }))
+  const mountains = new Mesh(geometry, flatMaterial(shared, { fogged: false }))
   mountains.renderOrder = 9
   return mountains
 }
@@ -212,8 +211,8 @@ function createMountains() {
 export function createSky(shared) {
   const sky = new Group()
   sky.add(
-    createDome(),
-    createMountains(),
+    createDome(shared),
+    createMountains(shared),
     createStars(shared),
     createAurora(shared, { from: -2.3, to: -0.35, low: '#4dffb8', high: '#7a5cff', bottom: 30, top: 88 }),
     createAurora(shared, { from: 0.55, to: 2.6, low: '#54e0ff', high: '#d05cff', bottom: 34, top: 82 }),

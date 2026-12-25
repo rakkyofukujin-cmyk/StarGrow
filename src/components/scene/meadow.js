@@ -6,28 +6,26 @@ import {
   Color,
   ConeGeometry,
   CylinderGeometry,
-  DoubleSide,
   Group,
   IcosahedronGeometry,
   InstancedMesh,
   LinearMipmapNearestFilter,
   Mesh,
-  MeshBasicMaterial,
-  MeshLambertMaterial,
   NoColorSpace,
   OctahedronGeometry,
   RepeatWrapping,
   TorusGeometry,
-  Vector3,
 } from 'three'
 import { FIELD, SHOP } from '../../game/balance.js'
-import { canvasTexture, createGlints, merged, painted, placeInstance, scatter } from './kit.js'
+import { canvasTexture, createGlints, flatMaterial, merged, painted, placeInstance, scatter } from './kit.js'
 
 const EDGE = FIELD.radius + 1.5
 const HILL_END = 48
 const TUFTS = 460
-const FLOWERS = 130
-const TREES = 80
+// 花は、色ごとに CLUSTERS か所、1か所に CLUSTER_SIZE 本ずつ咲く
+const CLUSTERS = 5
+const CLUSTER_SIZE = 6
+const TREES = 64
 const FIREFLIES = 46
 const FLOWER_COLORS = ['#bfe3ff', '#ffd3ee', '#d9c7ff', '#fff2c2']
 
@@ -50,12 +48,12 @@ function groundHeight(x, z) {
 // 短い草が生えているような模様。地面の色に掛け合わせる
 function grassTexture() {
   const texture = canvasTexture(256, 256, (context) => {
-    context.fillStyle = '#a4a4a4'
+    context.fillStyle = '#b4b4b4'
     context.fillRect(0, 0, 256, 256)
     context.lineCap = 'round'
     for (let i = 0; i < 1500; i += 1) {
       const [x, y] = [scatter(i * 3.1 + 1) * 256, scatter(i * 5.3 + 2) * 256]
-      const shade = Math.round(95 + scatter(i * 7.7 + 3) * 160)
+      const shade = Math.round(130 + scatter(i * 7.7 + 3) * 105)
       context.strokeStyle = `rgb(${shade} ${shade} ${shade})`
       context.lineWidth = 1 + scatter(i * 2.3) * 1.5
       const [dx, dy] = [(scatter(i * 9.7) - 0.5) * 8, -4 - scatter(i * 4.9) * 9]
@@ -84,31 +82,13 @@ function groundColor(x, z) {
   return color.lerp(new Color('#2c6a80'), smoothstep(EDGE - 1, EDGE + 8, radius) * 0.7)
 }
 
-// 地面は画面の半分ほどを占めるので、描くたびに明るさを計算せず、頂点の色に月と空の光を先にかけておく。
-// 星のランタンで明るくなるぶんは、全体の色に LANTERN をかける
-const SKY_LIGHT = new Color(0.3, 0.32, 0.54)
-const MOON_LIGHT = new Color(0.56, 0.5, 0.36)
-const MOON_DIRECTION = new Vector3(-4, 9, 6).normalize()
-const LANTERN = new Color(1.4, 1.45, 1.62)
-
-function bakeLight({ attributes: { color, normal } }) {
-  const paint = new Color()
-  const facing = new Vector3()
-  for (let i = 0; i < color.count; i += 1) {
-    const moon = Math.max(0, facing.fromBufferAttribute(normal, i).dot(MOON_DIRECTION))
-    const light = MOON_LIGHT.clone().multiplyScalar(moon).add(SKY_LIGHT)
-    paint.fromBufferAttribute(color, i).multiply(light).toArray(color.array, i * 3)
-  }
-}
-
-function createGround() {
+function createGround(shared) {
   const segments = 96
   const radii = [0]
   while (radii.at(-1) < EDGE) radii.push(Math.min(EDGE, radii.at(-1) + 1.25))
   radii.push(19, 21, 23.5, 26.5, 30, 34, 40, HILL_END)
   const positions = []
   const colors = []
-  const uvs = []
   const index = []
   radii.forEach((radius, ring) => {
     for (let i = 0; i <= segments; i += 1) {
@@ -116,7 +96,6 @@ function createGround() {
       const [x, z] = [Math.cos(angle) * radius, Math.sin(angle) * radius]
       positions.push(x, groundHeight(x, z), z)
       colors.push(...groundColor(x, z).toArray())
-      uvs.push(x / 3.2, z / 3.2)
       if (ring === 0 || i === segments) continue
       const [a, b] = [(ring - 1) * (segments + 1) + i, ring * (segments + 1) + i]
       index.push(a, a + 1, b, b, a + 1, b + 1)
@@ -125,12 +104,9 @@ function createGround() {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
-  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
   geometry.setIndex(index)
   geometry.computeVertexNormals()
-  bakeLight(geometry)
-  geometry.deleteAttribute('normal')
-  const ground = new Mesh(geometry, new MeshBasicMaterial({ map: grassTexture(), vertexColors: true }))
+  const ground = new Mesh(geometry, flatMaterial(shared, { lit: true, grass: grassTexture() }))
   // 草や木に隠れるところを塗らずにすむよう、あとに描く
   ground.renderOrder = 5
   return ground
@@ -146,21 +122,8 @@ function meadowPlace(seed) {
   }
 }
 
-// 風にゆれるように、上のほうほど大きく動かす
-function sway(material, shared, amount) {
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = shared.uTime
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        transformed.x += sin(uTime * 1.6 + instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.4) * position.y * ${amount.toFixed(2)};`,
-      )
-  }
-  material.customProgramCacheKey = () => `sway-${amount}`
-  return material
-}
+// 草と花が風にゆれる大きさ
+const SWAY = 0.18
 
 function createTufts(shared) {
   const positions = []
@@ -179,7 +142,7 @@ function createTufts(shared) {
   // 薄い葉なので、陰はつけず、色だけで描く
   const tufts = new InstancedMesh(
     geometry,
-    sway(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }), shared, 0.18),
+    flatMaterial(shared, { sway: SWAY }),
     TUFTS,
   )
   for (let i = 0; i < TUFTS; i += 1) {
@@ -189,8 +152,7 @@ function createTufts(shared) {
   return tufts
 }
 
-// ほのかに光る花。いくつかずつ集まって咲く
-function createFlowers(shared) {
+function flowerGeometry(color) {
   const petals = Array.from({ length: 5 }, (_, i) =>
     painted(
       new CircleGeometry(0.055, 6)
@@ -198,32 +160,34 @@ function createFlowers(shared) {
         .rotateX(-Math.PI / 2 + 0.35)
         .translate(0.065, 0.3, 0)
         .rotateY((i / 5) * Math.PI * 2),
-      '#ffffff',
+      color,
     ),
   )
-  const geometry = merged([
+  return merged([
     ...petals,
     painted(new CircleGeometry(0.035, 6).rotateX(-Math.PI / 2).translate(0, 0.315, 0), '#ffd45e'),
     painted(new CylinderGeometry(0.009, 0.012, 0.3, 3, 1, true).translate(0, 0.15, 0), '#2f7a58'),
   ])
-  const flowers = new InstancedMesh(
-    geometry,
-    sway(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }), shared, 0.18),
-    FLOWERS,
-  )
+}
+
+// ほのかに光る花。同じ色どうし、いくつかずつ集まって咲く
+function createFlowers(shared) {
   const dots = []
-  for (let i = 0; i < FLOWERS; i += 1) {
-    const center = meadowPlace(Math.floor(i / 6) + 700)
-    const [angle, spread] = [scatter(i * 8.3) * Math.PI * 2, 0.25 + scatter(i * 6.1) * 0.9]
-    const place = { x: center.x + Math.cos(angle) * spread, z: center.z + Math.sin(angle) * spread }
-    const scale = 0.8 + scatter(i * 4.4) * 0.6
-    const color = FLOWER_COLORS[Math.floor(i / 6) % FLOWER_COLORS.length]
-    placeInstance(flowers, i, { ...place, turn: i, scale })
-    flowers.setColorAt(i, new Color(color))
-    dots.push({ ...place, y: 0.3 * scale, size: 15, color, phase: i, speed: 0.9, depth: 0.5 })
-  }
-  flowers.frustumCulled = false
-  return [flowers, createGlints(shared, dots, { near: 6, strength: 0.32 })]
+  const flowers = FLOWER_COLORS.map((color, kind) => {
+    const mesh = new InstancedMesh(flowerGeometry(color), flatMaterial(shared, { sway: SWAY }), CLUSTERS * CLUSTER_SIZE)
+    for (let i = 0; i < mesh.count; i += 1) {
+      const id = kind * mesh.count + i
+      const center = meadowPlace(kind * CLUSTERS + Math.floor(i / CLUSTER_SIZE) + 700)
+      const [angle, spread] = [scatter(id * 8.3) * Math.PI * 2, 0.25 + scatter(id * 6.1) * 0.9]
+      const place = { x: center.x + Math.cos(angle) * spread, z: center.z + Math.sin(angle) * spread }
+      const scale = 0.8 + scatter(id * 4.4) * 0.6
+      placeInstance(mesh, i, { ...place, turn: id, scale })
+      dots.push({ ...place, y: 0.3 * scale, size: 15, color, phase: id, speed: 0.9, depth: 0.5 })
+    }
+    mesh.frustumCulled = false
+    return mesh
+  })
+  return [...flowers, createGlints(shared, dots, { near: 6, strength: 0.32 })]
 }
 
 function createFireflies(shared) {
@@ -240,7 +204,7 @@ function createFireflies(shared) {
 }
 
 // とがった木と、まるい木。まわりの丘に立つ
-function createTrees() {
+function createTrees(shared) {
   const [dark, light] = [new Color('#245f66'), new Color('#5fb98a')]
   const leaves = (y) => dark.clone().lerp(light, Math.min(1, Math.max(0, (y - 0.7) / 2.6)))
   const trunk = () => painted(new CylinderGeometry(0.11, 0.16, 0.9, 5).translate(0, 0.45, 0), '#6b4a55')
@@ -259,7 +223,7 @@ function createTrees() {
   ])
   const half = TREES / 2
   return [pointed, round].map((geometry, kind) => {
-    const trees = new InstancedMesh(geometry, new MeshLambertMaterial({ vertexColors: true }), half)
+    const trees = new InstancedMesh(geometry, flatMaterial(shared, { lit: true }), half)
     for (let i = 0; i < half; i += 1) {
       const seed = i * 2 + kind
       const angle = ((seed + scatter(seed * 1.9) * 0.9) / TREES) * Math.PI * 2 * 3
@@ -297,7 +261,7 @@ function createBorder(shared) {
   ])
   const crystals = new InstancedMesh(
     crystal,
-    new MeshLambertMaterial({ vertexColors: true, emissive: '#4b3aa8', emissiveIntensity: 0.7 }),
+    flatMaterial(shared, { lit: true, glow: 0.35 }),
     count,
   )
   const dots = []
@@ -308,27 +272,23 @@ function createBorder(shared) {
     dots.push({ ...place, y: 0.7, size: 60, color: '#a58cff', phase: i, speed: 1, depth: 0.4 })
   }
   crystals.frustumCulled = false
-  const rim = new Mesh(new TorusGeometry(EDGE, 0.05, 4, 96), new MeshBasicMaterial({ color: '#a9b4ff' }))
+  const rim = new Mesh(
+    painted(new TorusGeometry(EDGE, 0.05, 4, 96), '#a9b4ff', { keepIndex: true }),
+    flatMaterial(shared),
+  )
   rim.rotation.x = -Math.PI / 2
   return [crystals, rim, createGlints(shared, dots, { near: 6, strength: 0.3 })]
 }
 
 export function createMeadow(shared) {
-  const group = new Group()
-  const ground = createGround()
-  group.add(
-    ground,
+  const meadow = new Group()
+  meadow.add(
+    createGround(shared),
     createTufts(shared),
     ...createFlowers(shared),
-    ...createTrees(),
+    ...createTrees(shared),
     ...createBorder(shared),
     createFireflies(shared),
   )
-  return {
-    group,
-    update(bright) {
-      if (bright) ground.material.color.copy(LANTERN)
-      else ground.material.color.set('#ffffff')
-    },
-  }
+  return meadow
 }

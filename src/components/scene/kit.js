@@ -6,12 +6,13 @@ import {
   BufferGeometry,
   CanvasTexture,
   Color,
+  DoubleSide,
   ExtrudeGeometry,
   Object3D,
   Points,
   RingGeometry,
   Mesh,
-  MeshBasicMaterial,
+  NormalBlending,
   ShaderMaterial,
   Shape,
   SRGBColorSpace,
@@ -28,14 +29,21 @@ export function scatter(seed) {
   return value - Math.floor(value)
 }
 
+// 画面に出すときの値に直した色。画素ごとに直すと重いので、シェーダーには直したあとの色を渡す
+export function screenColor(color, target = new Color()) {
+  return target.set(color).convertLinearToSRGB()
+}
+
 // 自作のシェーダー全部で分け合う値。毎コマ scene.js が書き換える
 //   uFog もやで見えなくなり始める距離と、見えなくなる距離
+//   uSkyLight 空からの光（星のランタンを使うと強くなる）
 export function createShared() {
   return {
     uTime: { value: 0 },
     uPixelRatio: { value: 1 },
     uFog: { value: new Vector2() },
-    uFogColor: { value: new Color(FOG_COLOR) },
+    uFogColor: { value: screenColor(FOG_COLOR) },
+    uSkyLight: { value: new Color() },
   }
 }
 
@@ -134,10 +142,10 @@ export function placeInstance(mesh, index, { x, y = 0, z, turn = 0, scale = 1, s
   mesh.setMatrixAt(index, dummy.matrix)
 }
 
-export function flatRing(inner, outer, color, opacity) {
+export function flatRing(shared, inner, outer, color, opacity) {
   const ring = new Mesh(
-    new RingGeometry(inner, outer, 48),
-    new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }),
+    painted(new RingGeometry(inner, outer, 48), color, { keepIndex: true }),
+    flatMaterial(shared, { opacity, transparent: true }),
   )
   ring.rotation.x = -Math.PI / 2
   ring.position.y = 0.04
@@ -149,6 +157,97 @@ export const FOG_FADE = /* glsl */ `
   uniform vec2 uFog;
   float fogFade(float away, float keep) { return mix(1.0, keep, smoothstep(uFog.x, uFog.y, away)); }
 `
+
+// 頂点に塗った色で描く、いちばん軽い材質。風景も建物もこれで描き、シェーダーの種類を増やさない
+// （種類が多いと、開いたときの準備に時間がかかる）。光の計算と色の変換は、画素ごとではなく頂点ごとにする。
+const FLAT_VERTEX = /* glsl */ `
+  attribute vec3 color;
+  uniform float uTime;
+  uniform float uLit;
+  uniform float uGlow;
+  uniform float uSway;
+  uniform vec3 uTint;
+  uniform vec3 uSkyLight;
+  varying vec3 vColor;
+  varying float vAway;
+  #ifdef GRASS
+    varying vec2 vGrass;
+  #endif
+  void main() {
+    vec4 place = vec4(position, 1.0);
+    vec3 facing = normal;
+    #ifdef USE_INSTANCING
+      place.x += sin(uTime * 1.6 + instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.4) * position.y * uSway;
+      place = instanceMatrix * place;
+      facing = mat3(instanceMatrix) * facing;
+    #endif
+    place = modelMatrix * place;
+    vec3 light = vec3(1.0);
+    if (uLit > 0.0) {
+      facing = normalize(mat3(modelMatrix) * facing);
+      vec3 moon = vec3(0.57, 0.5, 0.35) * max(0.0, dot(facing, vec3(-0.347, 0.780, 0.520)));
+      light = moon + uSkyLight * (0.75 + 0.25 * facing.y) + uGlow;
+    }
+    #ifdef GRASS
+      vGrass = position.xz / 3.2;
+    #endif
+    vColor = pow(color * uTint * light, vec3(0.4545));
+    vec4 view = viewMatrix * place;
+    vAway = -view.z;
+    gl_Position = projectionMatrix * view;
+  }
+`
+
+const FLAT_FRAGMENT = /* glsl */ `
+  uniform vec2 uFog;
+  uniform vec3 uFogColor;
+  uniform float uFogged;
+  uniform float uOpacity;
+  varying vec3 vColor;
+  varying float vAway;
+  #ifdef GRASS
+    uniform sampler2D uGrass;
+    varying vec2 vGrass;
+  #endif
+  void main() {
+    vec3 color = vColor;
+    #ifdef GRASS
+      color *= texture2D(uGrass, vGrass).r * 1.2;
+    #endif
+    gl_FragColor = vec4(mix(color, uFogColor, uFogged * smoothstep(uFog.x, uFog.y, vAway)), uOpacity);
+  }
+`
+
+//   tint 全体にかける色 / lit 月と空の光で陰をつけるか / glow 自分で光る強さ / fogged もやで隠れるか
+//   sway 風にゆれる大きさ（InstancedMesh だけ） / grass 草の模様（地面だけ） / additive 光として足すか
+export function flatMaterial(
+  shared,
+  { tint = '#ffffff', lit = false, glow = 0, fogged = true, sway = 0, opacity = 1, grass, transparent = false, additive = false, ...rest } = {},
+) {
+  return new ShaderMaterial({
+    vertexShader: FLAT_VERTEX,
+    fragmentShader: FLAT_FRAGMENT,
+    defines: grass ? { GRASS: '' } : {},
+    uniforms: {
+      uTime: shared.uTime,
+      uFog: shared.uFog,
+      uFogColor: shared.uFogColor,
+      uSkyLight: shared.uSkyLight,
+      uTint: { value: new Color(tint) },
+      uLit: { value: lit ? 1 : 0 },
+      uGlow: { value: glow },
+      uFogged: { value: fogged ? 1 : 0 },
+      uSway: { value: sway },
+      uOpacity: { value: opacity },
+      ...(grass && { uGrass: { value: grass } }),
+    },
+    side: DoubleSide,
+    transparent: transparent || additive,
+    depthWrite: !transparent && !additive,
+    blending: additive ? AdditiveBlending : NormalBlending,
+    ...rest,
+  })
+}
 
 const GLINT_VERTEX = /* glsl */ `
   attribute vec3 aColor;
@@ -184,7 +283,6 @@ const GLINT_FRAGMENT = /* glsl */ `
   void main() {
     float light = max(0.0, 1.0 - 2.0 * length(gl_PointCoord - 0.5));
     gl_FragColor = vec4(mix(vColor, vec3(1.0), light * light * 0.6), vAlpha * light * (0.6 + light));
-    #include <colorspace_fragment>
   }
 `
 
@@ -196,7 +294,7 @@ export function createGlints(shared, dots, { near = 0, drift = 0, strength = 1 }
   const attribute = (name, size, read) =>
     geometry.setAttribute(name, new BufferAttribute(new Float32Array(dots.flatMap(read)), size))
   attribute('position', 3, ({ x, y, z }) => [x, y, z])
-  attribute('aColor', 3, (dot) => color.set(dot.color).toArray())
+  attribute('aColor', 3, (dot) => screenColor(dot.color, color).toArray())
   attribute('aSize', 1, ({ size }) => size)
   attribute('aBlink', 3, ({ phase = 0, speed = 0, depth = 0 }) => [phase, speed, depth])
   const points = new Points(

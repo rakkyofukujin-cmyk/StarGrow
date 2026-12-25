@@ -1,11 +1,8 @@
 import {
   AdditiveBlending,
-  DirectionalLight,
-  Fog,
+  Color,
   Group,
-  HemisphereLight,
   Mesh,
-  MeshBasicMaterial,
   PerspectiveCamera,
   Scene,
   Sprite,
@@ -14,7 +11,7 @@ import {
   WebGLRenderer,
 } from 'three'
 import { createDelivery } from './delivery.js'
-import { createShared, flatRing, FOG_COLOR, gemStarGeometry, glowTexture } from './kit.js'
+import { createShared, flatMaterial, flatRing, gemStarGeometry, glowTexture, painted } from './kit.js'
 import { createMeadow } from './meadow.js'
 import { createPieces, PIECE_HEIGHT } from './pieces.js'
 import { createResolution } from './resolution.js'
@@ -28,7 +25,9 @@ const EYE_HEIGHT = 1.5
 const PITCH_OFFSET = -0.12
 // 夜のもやで見えなくなり始める距離と、見えなくなる距離。星のランタンを使うと、もやが晴れる
 const FOG = { dark: [5, 26], bright: [40, 90] }
-const LIGHT = { dark: 1.7, bright: 3.4 }
+// 空からの光の強さ
+const SKY_LIGHT = { dark: 1, bright: 2.05 }
+const SKY_LIGHT_COLOR = new Color(0.3, 0.32, 0.54)
 // 画面の細かさの上限。景色が細かくなったぶんスマホで重くならないよう、控えめにする
 const MAX_PIXEL_RATIO = 1.5
 // 演出の長さ（秒）
@@ -40,9 +39,20 @@ function progress(start, now, length) {
   return start !== null && now - start < length ? Math.max(0, now - start) / length : null
 }
 
+// GPUが使えず、計算だけで描いている環境か（とても重い）。確かめるための画面はすぐに手放す
+function isSoftwareRendered() {
+  const context = document.createElement('canvas').getContext('webgl2')
+  if (!context) return false
+  const info = context.getExtension('WEBGL_debug_renderer_info')
+  const name = context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER)
+  context.getExtension('WEBGL_lose_context')?.loseContext()
+  return /swiftshader|llvmpipe|softpipe|basic render/i.test(name)
+}
+
 // holder の中に3Dの画面を作る。WebGLが使えない環境では例外を投げる
 export function createScene(holder) {
-  const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'low-power' })
+  // 斜めの線をなめらかにする処理は、GPUがないと描く時間が2倍になるので、そのときだけやめる
+  const renderer = new WebGLRenderer({ antialias: !isSoftwareRendered(), powerPreference: 'low-power' })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO))
   holder.append(renderer.domElement)
 
@@ -50,37 +60,30 @@ export function createScene(holder) {
   const shared = createShared()
   const nextPixelRatio = createResolution(renderer.getPixelRatio())
   const scene = new Scene()
-  scene.fog = new Fog(FOG_COLOR, ...FOG.dark)
   const camera = new PerspectiveCamera(60, 1, 0.1, 200)
   // 先に左右、次に上下の向きを変える（頭の動きと同じ順）
   camera.rotation.order = 'YXZ'
-  const ambient = new HemisphereLight('#c3caff', '#5a5aa8', LIGHT.dark)
-  const moonlight = new DirectionalLight('#fff1cf', 1.8)
-  moonlight.position.set(-4, 9, 6)
 
   const glowMap = glowTexture()
   const sky = createSky(shared)
   const skyStar = createSkyStar(shared)
-  const meadow = createMeadow(shared)
   const shop = createShop(shared, glowMap)
   const pieces = createPieces(shared)
   const delivery = createDelivery(shared)
   // 足元の、かけらを拾える範囲
-  const rangeRing = flatRing(0.96, 1, '#ffe08a', 0.55)
+  const rangeRing = flatRing(shared, 0.96, 1, '#ffe08a', 0.55)
 
   const helper = new Group()
   const helperGlow = new Sprite(
     new SpriteMaterial({ map: glowMap, color: '#8fb0ff', blending: AdditiveBlending, depthWrite: false, fog: false }),
   )
   helperGlow.scale.setScalar(2)
-  helper.add(new Mesh(gemStarGeometry(0.32, 0.14), new MeshBasicMaterial({ color: '#dfeaff' })), helperGlow)
+  helper.add(new Mesh(painted(gemStarGeometry(0.32, 0.14), '#dfeaff'), flatMaterial(shared, { lit: true, glow: 0.4, fogged: false })), helperGlow)
 
   scene.add(
-    ambient,
-    moonlight,
     sky,
     skyStar.group,
-    meadow.group,
+    createMeadow(shared),
     shop.group,
     ...pieces.meshes,
     delivery.points,
@@ -118,11 +121,9 @@ export function createScene(holder) {
       shared.uPixelRatio.value = pixelRatio
       const { player } = world
       const { x, z, yaw, pitch, moving } = player
-      const [near, far] = bright ? FOG.bright : FOG.dark
-      Object.assign(scene.fog, { near, far })
-      shared.uFog.value.set(near, far)
+      shared.uFog.value.set(...(bright ? FOG.bright : FOG.dark))
+      shared.uSkyLight.value.copy(SKY_LIGHT_COLOR).multiplyScalar(bright ? SKY_LIGHT.bright : SKY_LIGHT.dark)
       shared.uTime.value = time
-      ambient.intensity = bright ? LIGHT.bright : LIGHT.dark
 
       if (deliveryRequested) deliveredAt = now
       deliveryRequested = false
@@ -134,7 +135,6 @@ export function createScene(holder) {
       rangeRing.position.set(x, rangeRing.position.y, z)
       rangeRing.scale.setScalar(range)
       pieces.update(world.pieces, { time, yaw, glowing })
-      meadow.update(bright)
       shop.update(time, delivered)
       delivery.update(player, delivered)
 
@@ -168,6 +168,7 @@ export function createScene(holder) {
         if (object.isInstancedMesh) object.dispose()
         object.geometry?.dispose()
         object.material?.map?.dispose()
+        object.material?.uniforms?.uGrass?.value.dispose()
         object.material?.dispose()
       })
       renderer.dispose()

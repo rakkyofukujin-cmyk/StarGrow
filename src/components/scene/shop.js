@@ -6,18 +6,15 @@ import {
   CircleGeometry,
   Color,
   CylinderGeometry,
-  DoubleSide,
   Group,
   Mesh,
-  MeshBasicMaterial,
-  MeshLambertMaterial,
   SphereGeometry,
   Sprite,
   SpriteMaterial,
   TorusGeometry,
 } from 'three'
 import { SHOP } from '../../game/balance.js'
-import { canvasTexture, createGlints, flatRing, gemStarGeometry, merged, painted, scatter } from './kit.js'
+import { canvasTexture, createGlints, flatMaterial, flatRing, gemStarGeometry, merged, painted, scatter } from './kit.js'
 import { PIECE_LOOKS } from '../pieceLooks.js'
 
 const CREAM = '#fff0d8'
@@ -55,10 +52,10 @@ function houseGeometry() {
     // きのこの家
     painted(new CylinderGeometry(0.82, 0.95, 1.7, 18).translate(0, 0.9, -0.3), CREAM),
     painted(
-      new SphereGeometry(1.4, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.85, 1).translate(0, 1.65, -0.3),
+      new SphereGeometry(1.4, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.85, 1).translate(0, 1.65, -0.3),
       (x, y) => new Color('#f2558a').lerp(new Color('#ffa3bd'), (y - 1.65) / 1.2),
     ),
-    painted(new CylinderGeometry(1.4, 0.85, 0.14, 28).translate(0, 1.59, -0.3), '#ffd9c9'),
+    painted(new CylinderGeometry(1.4, 0.85, 0.14, 24).translate(0, 1.59, -0.3), '#ffd9c9'),
     // 売り場の台と柱
     box(1.7, 0.62, 0.42, 0, 0.41, 0.85, WOOD),
     box(1.86, 0.08, 0.56, 0, 0.76, 0.85, '#ffdca0'),
@@ -71,7 +68,7 @@ function houseGeometry() {
   for (const [turn, tilt, size] of [[0.15, 0.55, 0.25], [1.1, 0.95, 0.2], [-0.95, 0.9, 0.23], [2.2, 0.6, 0.24], [3.3, 1, 0.22], [-2.1, 0.65, 0.2]]) {
     parts.push(
       painted(
-        new SphereGeometry(size, 10, 6)
+        new SphereGeometry(size, 9, 4)
           .scale(1, 0.25, 1)
           .translate(0, 1.4, 0)
           .rotateX(tilt)
@@ -115,8 +112,8 @@ function lampGeometry() {
     window(0, Math.PI),
     window(0, Math.PI / 2 + 0.2),
     window(0, -Math.PI / 2 - 0.2),
-    painted(new SphereGeometry(0.1, 10, 8).translate(-0.85, 1.32, 1.18), '#ffd36b'),
-    painted(new SphereGeometry(0.1, 10, 8).translate(0.85, 1.32, 1.18), '#ffd36b'),
+    painted(new SphereGeometry(0.1, 8, 6).translate(-0.85, 1.32, 1.18), '#ffd36b'),
+    painted(new SphereGeometry(0.1, 8, 6).translate(0.85, 1.32, 1.18), '#ffd36b'),
   ])
 }
 
@@ -131,12 +128,12 @@ function beamGeometry(radius) {
 
 export function createShop(shared, glowMap) {
   const shop = new Group()
-  const house = new Mesh(houseGeometry(), new MeshLambertMaterial({ vertexColors: true, emissive: '#ffd9c0', emissiveIntensity: 0.16 }))
-  const lamps = new Mesh(lampGeometry(), new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }))
+  const house = new Mesh(houseGeometry(), flatMaterial(shared, { lit: true, glow: 0.12 }))
+  const lamps = new Mesh(lampGeometry(), flatMaterial(shared))
 
   const star = new Mesh(
-    gemStarGeometry(0.55, 0.2),
-    new MeshLambertMaterial({ color: '#ffd95e', emissive: '#d08a18', fog: false }),
+    painted(gemStarGeometry(0.55, 0.2), '#ffcb3d'),
+    flatMaterial(shared, { lit: true, glow: 0.35, fogged: false }),
   )
   star.position.set(0, STAR_HEIGHT, -0.3)
   const light = new Sprite(
@@ -150,17 +147,10 @@ export function createShop(shared, glowMap) {
   sign.position.set(0, 3.25, 0.3)
   sign.scale.set(2.6, 0.81, 1)
 
-  const beamMaterial = new MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    blending: AdditiveBlending,
-    depthWrite: false,
-    side: DoubleSide,
-    fog: false,
-  })
+  const beamMaterial = flatMaterial(shared, { fogged: false, additive: true })
   const beam = new Mesh(merged([beamGeometry(0.25), beamGeometry(0.75)]), beamMaterial)
   beam.position.z = -0.3
-  const area = flatRing(SHOP.reach - 0.12, SHOP.reach, '#ffe08a', 0.7)
+  const area = flatRing(shared, SHOP.reach - 0.12, SHOP.reach, '#ffe08a', 0.7)
 
   // 日よけのふちと、納品できる範囲のまわりの小さな明かり
   const bulbs = Array.from({ length: 7 }, (_, i) => ({ x: -0.87 + i * 0.29, y: 1.38, z: 1.24, size: 9 }))
@@ -177,8 +167,8 @@ export function createShop(shared, glowMap) {
 
   // 納品したときに広がる光の輪
   const ripple = new Mesh(
-    new TorusGeometry(1, 0.05, 4, 48),
-    new MeshBasicMaterial({ color: '#ffe9a8', transparent: true, blending: AdditiveBlending, depthWrite: false }),
+    painted(new TorusGeometry(1, 0.05, 4, 48), '#ffe9a8', { keepIndex: true }),
+    flatMaterial(shared, { additive: true }),
   )
   ripple.rotation.x = -Math.PI / 2
   ripple.position.y = 0.1
@@ -198,11 +188,11 @@ export function createShop(shared, glowMap) {
       star.scale.setScalar(1 + flash * 0.35)
       light.position.y = star.position.y
       light.scale.setScalar(4 + Math.sin(time * 1.5) * 0.3 + flash * 4)
-      beamMaterial.opacity = 0.2 + flash * 0.45
+      beamMaterial.uniforms.uOpacity.value = 0.2 + flash * 0.45
       ripple.visible = delivery !== null
       if (ripple.visible) {
         ripple.scale.set(1 + delivery * 3.2, 1 + delivery * 3.2, 1)
-        ripple.material.opacity = 1 - delivery
+        ripple.material.uniforms.uOpacity.value = 1 - delivery
       }
     },
   }

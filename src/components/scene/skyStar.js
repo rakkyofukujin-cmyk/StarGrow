@@ -4,10 +4,8 @@ import {
   BufferGeometry,
   Color,
   Group,
-  LineBasicMaterial,
   LineSegments,
   Mesh,
-  MeshBasicMaterial,
   PlaneGeometry,
   RingGeometry,
   ShaderMaterial,
@@ -15,7 +13,7 @@ import {
   Vector3,
 } from 'three'
 import { DUST_MAX, STAGE_LOOKS } from '../stageLooks.js'
-import { createGlints, merged, scatter, starGeometry } from './kit.js'
+import { createGlints, flatMaterial, merged, painted, scatter, screenColor, starGeometry } from './kit.js'
 
 // 月のようにいつも空の同じ方角（はじめに向いている奥）に見える。
 // まわりの丘や木より遠くなるよう、遠ざけたぶんだけ大きくして、見かけの大きさを保つ
@@ -61,7 +59,6 @@ const BODY_FRAGMENT = /* glsl */ `
     float light = dot(normalize(vNormal), vec3(-0.4, 0.7, 0.59));
     color *= 0.86 + 0.22 * light;
     gl_FragColor = vec4(mix(color, vec3(1.0), uFlash * 0.6), 1.0);
-    #include <colorspace_fragment>
   }
 `
 
@@ -94,7 +91,6 @@ const HALO_FRAGMENT = /* glsl */ `
     vec3 accent = mix(uAccent, rainbow(away * 1.4 + angle / 6.2832 - uTime * 0.08), uRainbow);
     vec3 color = mix(uColor, accent, smoothstep(0.0, 0.4, away));
     gl_FragColor = vec4(color, min(1.0, (halo + rays) * (1.0 + uFlash * 0.8)));
-    #include <colorspace_fragment>
   }
 `
 
@@ -125,6 +121,7 @@ function createDust(shared) {
 export function createSkyStar(shared) {
   const group = new Group()
   group.scale.setScalar(DISTANCE)
+  const white = new Color('#ffffff')
   const uniforms = {
     uTime: shared.uTime,
     uColor: { value: new Color() },
@@ -144,11 +141,11 @@ export function createSkyStar(shared) {
     new ShaderMaterial({ vertexShader: HALO_VERTEX, fragmentShader: HALO_FRAGMENT, uniforms, ...additive }),
   )
   halo.position.z = -1
-  const ringMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0.8, fog: false })
+  const ringMaterial = flatMaterial(shared, { opacity: 0.8, transparent: true, fogged: false })
   const rings = new Group()
   rings.add(
-    new Mesh(new TorusGeometry(3.7, 0.06, 6, 72), ringMaterial),
-    new Mesh(new TorusGeometry(4.3, 0.035, 6, 72), ringMaterial),
+    new Mesh(painted(new TorusGeometry(3.7, 0.06, 4, 72), '#ffffff', { keepIndex: true }), ringMaterial),
+    new Mesh(painted(new TorusGeometry(4.3, 0.035, 4, 72), '#ffffff', { keepIndex: true }), ringMaterial),
   )
   const constellation = new Group()
   const lines = new BufferGeometry().setFromPoints(
@@ -159,19 +156,22 @@ export function createSkyStar(shared) {
   )
   constellation.add(
     new Mesh(
-      merged(CONSTELLATION.map(([x, y]) => starGeometry(0.4).translate(x, y, 0))),
-      new MeshBasicMaterial({ color: '#f0f2ff', fog: false }),
+      merged(CONSTELLATION.map(([x, y]) => painted(starGeometry(0.4).translate(x, y, 0), '#f0f2ff'))),
+      flatMaterial(shared, { fogged: false }),
     ),
     createGlints(
       shared,
       CONSTELLATION.map(([x, y], i) => ({ x, y, z: 0.2, size: 26, color: '#aab8ff', phase: i * 1.7, speed: 1.6, depth: 0.5 })),
       { strength: 0.7 },
     ),
-    new LineSegments(lines, new LineBasicMaterial({ color: '#aab4ff', transparent: true, opacity: 0.45, fog: false })),
+    new LineSegments(painted(lines, '#aab4ff'), flatMaterial(shared, { opacity: 0.45, transparent: true, fogged: false })),
   )
   const dust = createDust(shared)
   // 段階が上がったときに広がる光の輪
-  const wave = new Mesh(new RingGeometry(0.93, 1, 72), new MeshBasicMaterial({ fog: false, ...additive }))
+  const wave = new Mesh(
+    painted(new RingGeometry(0.93, 1, 72), '#ffffff', { keepIndex: true }),
+    flatMaterial(shared, { fogged: false, additive: true }),
+  )
   group.add(halo, body, rings, constellation, dust, wave)
 
   return {
@@ -183,8 +183,8 @@ export function createSkyStar(shared) {
       const flash = growth === null ? 0 : (1 - growth) ** 2
       const pulse = 0.5 + 0.5 * Math.sin(time * look.pulse)
       group.position.set(x, 0, z).add(OFFSET)
-      uniforms.uColor.value.set(look.color)
-      uniforms.uAccent.value.set(look.accent)
+      screenColor(look.color, uniforms.uColor.value)
+      screenColor(look.accent, uniforms.uAccent.value)
       uniforms.uRainbow.value = look.rainbow ?? 0
       uniforms.uRays.value = look.rays
       uniforms.uPulse.value = pulse
@@ -192,7 +192,7 @@ export function createSkyStar(shared) {
       body.scale.setScalar(look.size * (1 + pulse * 0.03 + flash * 0.35))
       body.rotation.y = sway * 0.35
       halo.scale.setScalar(look.glow * (1.25 + sway * 0.04 + flash * 0.5))
-      ringMaterial.color.set(look.accent).lerp(uniforms.uColor.value, 0.45)
+      ringMaterial.uniforms.uTint.value.set(look.accent).lerp(white, 0.45)
       rings.children.forEach((ring, i) => {
         ring.visible = i < (look.rings ?? 0)
       })
@@ -203,7 +203,8 @@ export function createSkyStar(shared) {
       wave.visible = growth !== null
       if (wave.visible) {
         wave.scale.setScalar(look.size + growth * 14)
-        wave.material.color.copy(uniforms.uAccent.value).multiplyScalar(1 - growth)
+        wave.material.uniforms.uTint.value.set(look.accent)
+        wave.material.uniforms.uOpacity.value = 1 - growth
       }
     },
   }

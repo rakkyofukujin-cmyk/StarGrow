@@ -2,7 +2,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Points, ShaderMaterial, Vector3 } from 'three'
 import { SHOP } from '../../game/balance.js'
 import { PIECE_LOOKS } from '../pieceLooks.js'
-import { scatter } from './kit.js'
+import { scatter, screenColor } from './kit.js'
 
 const FLOWING = 36
 const RISING = 60
@@ -39,7 +39,6 @@ const FRAGMENT = /* glsl */ `
     float edge = max(0.0, 1.0 - length(place));
     float cross = max(0.0, 1.0 - place.x * 7.0 - place.y) + max(0.0, 1.0 - place.y * 7.0 - place.x);
     gl_FragColor = vec4(mix(vColor, vec3(1.0), min(1.0, cross)), min(1.0, edge * edge + cross) * vAlpha);
-    #include <colorspace_fragment>
   }
 `
 
@@ -64,7 +63,7 @@ export function createDelivery(shared) {
   attribute('position', () => [0, 0, 0])
   attribute('aSpread', ({ spread }) => spread)
   attribute('aTiming', ({ timing }) => timing)
-  attribute('aColor', (_, i) => color.set(PIECE_LOOKS[i % PIECE_LOOKS.length].color).toArray())
+  attribute('aColor', (_, i) => screenColor(PIECE_LOOKS[i % PIECE_LOOKS.length].color, color).toArray())
   const uniforms = {
     uFrom: { value: new Vector3() },
     uTo: { value: new Vector3(SHOP.x, 1.3, SHOP.z) },
