@@ -20,18 +20,19 @@ describe('セーブ／ロード', () => {
     const storage = storageWith()
     const state = {
       sparkles: 12,
-      totalSparkles: 262,
+      totalSparkles: 612,
       stage: 3,
       lightHandLevel: 2,
       totalPieces: 123,
-      shop: { speed: 5, range: 0, bag: 2 },
+      blessingPieces: 35,
+      shop: { speed: 5, range: 0, bag: 2, starCall: 1, compass: 3, autoBoost: 4, helperBoost: 0, offlineBoost: 2 },
       shootingStars: { small: 4, large: 2, gold: 1 },
       autoCollectOwned: true,
       autoCollectOn: false,
       starHelperOwned: true,
       starHelperOn: false,
       autoBuyOn: true,
-      autoBuyTargets: { lightHand: true, autoCollect: false, starHelper: true, speed: false, range: true, bag: false },
+      autoBuyTargets: { ...createInitialState().autoBuyTargets, lightHand: true, starHelper: true, range: true, compass: true },
       offlineSparkles: 34,
       savedAt: 1_800_000_000_000,
     }
@@ -52,17 +53,18 @@ describe('セーブ／ロード', () => {
     expect(loadGame(storageWith(raw))).toEqual({
       sparkles: 0,
       totalSparkles: 250,
-      stage: 5,
+      stage: 2,
       lightHandLevel: 0,
       totalPieces: 0,
-      shop: { speed: 0, range: 0, bag: 0 },
+      blessingPieces: 0,
+      shop: createInitialState().shop,
       shootingStars: { small: 0, large: 0, gold: 0 },
       autoCollectOwned: false,
       autoCollectOn: false,
       starHelperOwned: false,
       starHelperOn: false,
       autoBuyOn: false,
-      autoBuyTargets: { lightHand: false, autoCollect: false, starHelper: false, speed: false, range: false, bag: false },
+      autoBuyTargets: createInitialState().autoBuyTargets,
       offlineSparkles: 0,
       savedAt: 0,
     })
@@ -71,7 +73,7 @@ describe('セーブ／ロード', () => {
   it('v0.1のセーブデータを引き継ぎ、新しい項目は初期値になる', () => {
     const v01 = { sparkles: 12, totalSparkles: 262, stage: 3, lightHandLevel: 2 }
     const raw = JSON.stringify({ version: 1, ...v01 })
-    expect(loadGame(storageWith(raw))).toEqual({ ...createInitialState(), ...v01 })
+    expect(loadGame(storageWith(raw))).toEqual({ ...createInitialState(), ...v01, stage: 2 })
   })
 
   it('図鑑や自動収集の値が壊れていても安全な値に直す', () => {
@@ -122,17 +124,57 @@ describe('セーブ／ロード', () => {
     const raw = JSON.stringify({ version: 1, ...v03, totalTaps: 777, autoBuyTargets })
     expect(loadGame(storageWith(raw))).toEqual({
       ...v03,
+      // しきい値が上がったので、累計5678は途中の段階になる
+      stage: 4,
       totalPieces: 777,
-      shop: { speed: 0, range: 0, bag: 0 },
-      autoBuyTargets: { ...autoBuyTargets, speed: false, range: false, bag: false },
+      blessingPieces: 77,
+      shop: createInitialState().shop,
+      autoBuyTargets: { ...createInitialState().autoBuyTargets, ...autoBuyTargets },
     })
+  })
+
+  it('v0.4のセーブデータを引き継ぎ、累計はそのまま、段階だけが新しいしきい値に合わせて戻る', () => {
+    const v04 = {
+      sparkles: 4321,
+      totalSparkles: 45_678,
+      stage: 5,
+      lightHandLevel: 3,
+      totalPieces: 1299,
+      shootingStars: { small: 4, large: 2, gold: 1 },
+      autoCollectOwned: true,
+      autoCollectOn: true,
+      starHelperOwned: true,
+      starHelperOn: false,
+      autoBuyOn: true,
+      offlineSparkles: 720,
+      savedAt: 1_800_000_000_000,
+    }
+    const shop = { speed: 5, range: 3, bag: 2 }
+    const autoBuyTargets = { lightHand: true, autoCollect: false, starHelper: true, speed: true, range: false, bag: true }
+    const state = loadGame(storageWith(JSON.stringify({ version: 1, ...v04, shop, autoBuyTargets })))
+    expect(state).toEqual({
+      ...v04,
+      stage: 5,
+      blessingPieces: 99,
+      shop: { ...createInitialState().shop, ...shop },
+      autoBuyTargets: { ...createInitialState().autoBuyTargets, ...autoBuyTargets },
+    })
+    // 育ちきっていた星（累計3000以上）も、累計に合った途中の段階から続く
+    expect(loadGame(storageWith('{"stage":5,"totalSparkles":3000}'))).toMatchObject({ stage: 3, totalSparkles: 3000 })
+  })
+
+  it('加護までの進み具合と、おやすみ中の量は、買ったレベルに合った上限に収める', () => {
+    const load = (data) => loadGame(storageWith(JSON.stringify(data)))
+    expect(load({ blessingPieces: 5000 }).blessingPieces).toBe(99)
+    // 1秒に0.2、最大12時間ぶん
+    expect(load({ offlineSparkles: 1e9, shop: { offlineBoost: 5 } }).offlineSparkles).toBe(8640)
   })
 
   it('ショップの値が壊れていても安全な値に直す', () => {
     const raw = JSON.stringify({ totalPieces: 'x', shop: { speed: 99, range: -1, bag: '3', unknown: 2 } })
     expect(loadGame(storageWith(raw))).toEqual({
       ...createInitialState(),
-      shop: { speed: 5, range: 0, bag: 0 },
+      shop: { ...createInitialState().shop, speed: 5 },
     })
   })
 
@@ -154,11 +196,11 @@ describe('セーブ／ロード', () => {
   })
 
   it('範囲外のひかりの手レベルは最大レベルに収める', () => {
-    expect(loadGame(storageWith('{"lightHandLevel":10}')).lightHandLevel).toBe(3)
+    expect(loadGame(storageWith('{"lightHandLevel":99}')).lightHandLevel).toBe(10)
   })
 
   it('段階が欠けていても累計から復元する', () => {
-    expect(loadGame(storageWith('{"totalSparkles":800}')).stage).toBe(4)
+    expect(loadGame(storageWith('{"totalSparkles":5000}')).stage).toBe(4)
   })
 
   it('localStorageが使えなくても例外を出さない', () => {

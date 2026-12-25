@@ -88,7 +88,7 @@ test('星の手伝いを解放すると自動でかけらを拾いに行き、�
 })
 
 test('自動購入は強化を1回買うと使えるようになり、選んだ強化だけが買われる', async ({ page }) => {
-  await startFrom(page, { sparkles: 9050, totalSparkles: 9050, stage: 5, lightHandLevel: 0 })
+  await startFrom(page, { sparkles: 9050, totalSparkles: 9050, stage: 4, lightHandLevel: 0 })
   await expect(page.getByTestId('auto-buy-status')).toHaveText('強化をどれかひとつ買うと使えます')
   await expect(autoBuySwitch(page)).toHaveCount(0)
   await panel(page, 'ひかりの手').getByRole('button').click()
@@ -105,9 +105,10 @@ test('自動購入は強化を1回買うと使えるようになり、選んだ�
   await passSeconds(page, 1)
   await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 2')
   await passSeconds(page, 10)
-  await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 3')
-  await expect(sparkles(page)).toHaveText('8,000')
-  await expect(page.getByTestId('auto-buy-status')).toHaveText('選んだ強化はすべて買いました')
+  // Lv 5 には足りないので、Lv 4 で止まる
+  await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 4')
+  await expect(sparkles(page)).toHaveText('3,000')
+  await expect(page.getByTestId('auto-buy-status')).toHaveText('ほしのかけらが貯まると、選んだ強化を買います')
   await expect(page.getByTestId('auto-collect-status')).toHaveText('未解放')
   await expect(page.getByTestId('star-helper-status')).toHaveText('未解放')
 
@@ -115,7 +116,7 @@ test('自動購入は強化を1回買うと使えるようになり、選んだ�
   await autoBuySwitch(page).click()
   await target(page, '星の手伝い').check()
   await passSeconds(page, 5)
-  await expect(sparkles(page)).toHaveText('8,000')
+  await expect(sparkles(page)).toHaveText('3,000')
   await page.reload()
   await expect(autoBuySwitch(page)).toHaveAttribute('aria-checked', 'false')
   await expect(target(page, '星の手伝い')).toBeChecked()
@@ -126,8 +127,22 @@ test('自動購入は強化を1回買うと使えるようになり、選んだ�
   await expect(autoBuySwitch(page)).toHaveAttribute('aria-checked', 'true')
   await passSeconds(page, 1)
   await expect(page.getByTestId('star-helper-status')).toHaveText('手伝っています')
-  await expect(sparkles(page)).toHaveText('6,000')
+  await expect(sparkles(page)).toHaveText('1,000')
   await expect(page.getByTestId('auto-collect-status')).toHaveText('未解放')
+})
+
+test('自動購入は、選んだ強化を最大まで買い終わると知らせる', async ({ page }) => {
+  await startFrom(page, {
+    sparkles: 80_000_007,
+    totalSparkles: 500_000_000,
+    lightHandLevel: 9,
+    autoBuyOn: true,
+    autoBuyTargets: { lightHand: true },
+  })
+  await passSeconds(page, 3)
+  await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 10')
+  await expect(sparkles(page)).toHaveText('7')
+  await expect(page.getByTestId('auto-buy-status')).toHaveText('選んだ強化はすべて買いました')
 })
 
 test('閉じていた時間ぶんのほしのかけらを受け取れて、星が育ち、二重には受け取れない', async ({ page }) => {
@@ -143,7 +158,7 @@ test('閉じていた時間ぶんのほしのかけらを受け取れて、星�
   await claimButton(page).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(sparkles(page)).toHaveText('190')
-  await expect(page.getByTestId('celebration')).toContainText('ちび星')
+  await expect(page.getByTestId('celebration')).toContainText('星の芽')
 
   await page.reload()
   await expect(sparkles(page)).toHaveText('190')
@@ -151,10 +166,10 @@ test('閉じていた時間ぶんのほしのかけらを受け取れて、星�
 })
 
 test('おやすみ進行は2時間ぶんまでで、星は弱らない。Escキーで閉じても受け取れる', async ({ page }) => {
-  await startFrom(page, { sparkles: 0, totalSparkles: 3000, stage: 5, lightHandLevel: 3 })
+  await startFrom(page, { sparkles: 0, totalSparkles: 1_000_000_000, stage: 11, lightHandLevel: 3 })
   await closeAndReopen(page, 72 * HOUR)
   await expect(page.getByTestId('offline-message')).toContainText('720個')
-  await expect(page.getByTestId('stage-level')).toHaveText('段階 5 / 5')
+  await expect(page.getByTestId('stage-level')).toHaveText('段階 11 / 11')
   await page.keyboard.press('Escape')
   await expect(sparkles(page)).toHaveText('720')
   expect(await readSave(page)).toMatchObject({ offlineSparkles: 0, sparkles: 720 })
@@ -214,16 +229,18 @@ test('裏のタブとして開かれても、おやすみ進行を二重に数�
 test('v0.3の画面が横にはみ出さない', async ({ page }, testInfo) => {
   await placePieces(page, [[-5, 1]])
   await startFrom(page, {
-    sparkles: 9999991,
-    totalSparkles: 9999991,
-    stage: 5,
-    lightHandLevel: 2,
+    sparkles: 1_234_567_890,
+    totalSparkles: 1_234_567_890,
+    stage: 11,
+    lightHandLevel: 9,
+    shop: { bag: 5, autoBoost: 5, helperBoost: 5, offlineBoost: 5 },
     totalPieces: 1234,
     starHelperOwned: true,
     starHelperOn: true,
     autoBuyTargets: { lightHand: true, starHelper: true },
   })
-  await page.clock.runFor(1600)
+  // つばさのお守りで2倍の速さなので、0.7秒ほどで拾う。拾った表示は0.9秒で消える
+  await page.clock.runFor(1000)
   await expect(page.getByTestId('help-pop')).toBeAttached()
   await expectNoOverflow(page, '.header > *, .field, .panel, .panel *')
   await page.screenshot({ path: testInfo.outputPath('panels.png'), fullPage: true })

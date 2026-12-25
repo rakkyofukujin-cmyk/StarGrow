@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { AUTO_COLLECT, FIELD, STAR_HELPER } from './balance.js'
+import { FIELD, LIGHT_HAND_LEVELS, STAR_HELPER } from './balance.js'
 import {
   autoCollect,
   collectPieces,
   createInitialState,
   helperCollect,
+  helperPace,
   pickupRange,
   playerSpeed,
 } from './game.js'
@@ -178,14 +179,33 @@ describe('遊びごたえ', () => {
     return (now.sparkles - state.sparkles) / 60
   }
 
-  it.each([0, 1, 2, 3])('ひかりの手Lv%iで、自動を全部合わせたより、歩いて集めるほうが速い', (lightHandLevel) => {
-    const state = { ...createInitialState(), lightHandLevel, starHelperOn: true, autoCollectOn: true }
-    const perPiece = helperCollect(state).sparkles
-    const { helped } = run(createWorld(seeded(5)), 60, { helping: true })
+  function automaticPerSecond(state) {
+    const { helped } = run(createWorld(seeded(5)), 60, { helping: true, helperPace: helperPace(state) })
     expect(helped).toBeGreaterThan(10)
-    const automatic = (helped * perPiece) / 60 + autoCollect(state).sparkles
-    expect(autoCollect(state).sparkles).toBe(AUTO_COLLECT.perSecond)
-    expect(manualPerSecond(state)).toBeGreaterThan(automatic)
+    return (helped * helperCollect(state).sparkles) / 60 + autoCollect(state).sparkles
+  }
+
+  it.each(LIGHT_HAND_LEVELS.map((_, level) => level))(
+    'ひかりの手Lv%iで、自動を全部合わせたより、歩いて集めるほうが速い',
+    (lightHandLevel) => {
+      const base = createInitialState()
+      const state = { ...base, lightHandLevel, starHelperOn: true, autoCollectOn: true }
+      expect(manualPerSecond(state)).toBeGreaterThan(automaticPerSecond(state))
+      // 自動の商品だけを最大まで買い、歩くための商品をひとつも買っていないとき。
+      // かけら1個あたりの量が1のままだと、自動の量の下限（1）が効いて逆転しうるので除く
+      if (lightHandLevel === 0) return
+      const boosted = { ...state, shop: { ...base.shop, autoBoost: 5, helperBoost: 5 } }
+      expect(manualPerSecond(boosted)).toBeGreaterThan(automaticPerSecond(boosted))
+    },
+  )
+
+  it('つばさのお守りを買うと、星の手伝いが1分に拾う個数が増える', () => {
+    const helped = (helperBoost) => {
+      const state = { ...createInitialState(), shop: { ...createInitialState().shop, helperBoost } }
+      return run(createWorld(seeded(5)), 60, { helping: true, helperPace: helperPace(state) }).helped
+    }
+    expect(helped(1)).toBeGreaterThan(helped(0))
+    expect(helped(5)).toBeGreaterThan(helped(0) * 1.6)
   })
 
   it.each(['speed', 'range', 'bag'])('ショップの %s を買うと、1分に集まる量が増える', (id) => {

@@ -1,5 +1,5 @@
-import { LIGHT_HAND_LEVELS, SHOOTING_STARS, SHOP_ITEMS, STAGES } from './balance.js'
-import { MAX_OFFLINE_SPARKLES, autoBuyUnlocked, createInitialState, stageForTotal } from './game.js'
+import { BLESSING, LIGHT_HAND_LEVELS, SHOOTING_STARS, SHOP_ITEMS } from './balance.js'
+import { autoBuyUnlocked, createInitialState, maxOfflineSparkles, stageForTotal } from './game.js'
 
 export const SAVE_KEY = 'stargrow.save'
 const SAVE_VERSION = 1
@@ -14,13 +14,17 @@ function restoreState(data) {
   const totalSparkles = Math.max(sparkles, toInteger(data.totalSparkles))
   const autoCollectOwned = data.autoCollectOwned === true
   const starHelperOwned = data.starHelperOwned === true
+  // v0.3までのタップ数は、拾った個数として引き継ぐ
+  const totalPieces = toInteger(data.totalPieces ?? data.totalTaps)
   const state = {
     sparkles,
     totalSparkles,
-    stage: Math.max(toInteger(data.stage, STAGES.length), stageForTotal(totalSparkles)),
+    // 保存されている段階は使わない。必要量を変えても、累計に合った段階になる
+    stage: stageForTotal(totalSparkles),
     lightHandLevel: toInteger(data.lightHandLevel, LIGHT_HAND_LEVELS.length - 1),
-    // v0.3までのタップ数は、拾った個数として引き継ぐ
-    totalPieces: toInteger(data.totalPieces ?? data.totalTaps),
+    totalPieces,
+    // v0.4までは、累計の個数が100の倍数になるたびに加護があった
+    blessingPieces: toInteger(data.blessingPieces ?? totalPieces % BLESSING.everyPieces, BLESSING.everyPieces - 1),
     shop: Object.fromEntries(
       SHOP_ITEMS.map(({ id, costs }) => [id, toInteger(data.shop?.[id], costs.length)]),
     ),
@@ -35,10 +39,14 @@ function restoreState(data) {
     autoBuyTargets: Object.fromEntries(
       Object.keys(createInitialState().autoBuyTargets).map((id) => [id, data.autoBuyTargets?.[id] === true]),
     ),
-    offlineSparkles: toInteger(data.offlineSparkles, MAX_OFFLINE_SPARKLES),
+    offlineSparkles: toInteger(data.offlineSparkles),
     savedAt: toInteger(data.savedAt),
   }
-  return { ...state, autoBuyOn: state.autoBuyOn && autoBuyUnlocked(state) }
+  return {
+    ...state,
+    offlineSparkles: Math.min(state.offlineSparkles, maxOfflineSparkles(state)),
+    autoBuyOn: state.autoBuyOn && autoBuyUnlocked(state),
+  }
 }
 
 export function loadGame(getStorage = () => window.localStorage) {

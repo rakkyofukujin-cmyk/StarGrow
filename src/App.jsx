@@ -26,6 +26,8 @@ import {
   collectPieces,
   gainPerPiece,
   helperCollect,
+  helperPace,
+  offlineMaxMs,
   pickupRange,
   playerSpeed,
   toggleAutoBuy,
@@ -102,6 +104,7 @@ export default function App() {
             speed={playerSpeed(game)}
             range={pickupRange(game)}
             helping={game.starHelperOn}
+            helperPace={helperPace(game)}
             inputDisabled={dialogOpen}
             onCollect={handleCollect}
             onHelperCollect={() => collect(helperCollect).gain}
@@ -152,7 +155,11 @@ export default function App() {
         />
       )}
       {hasOfflineReward && (
-        <OfflineReward sparkles={game.offlineSparkles} onClaim={() => collect(claimOffline)} />
+        <OfflineReward
+          sparkles={game.offlineSparkles}
+          maxMs={offlineMaxMs(game)}
+          onClaim={() => collect(claimOffline)}
+        />
       )}
       <div aria-live="polite">
         {celebratedStage !== null && <Celebration key={celebratedStage} stage={celebratedStage} />}

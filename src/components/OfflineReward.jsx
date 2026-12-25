@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { OFFLINE } from '../game/balance.js'
 
 // 損をしないよう、ボタンでもEscキーでも、閉じれば必ず受け取れる
-export default function OfflineReward({ sparkles, onClaim }) {
+export default function OfflineReward({ sparkles, maxMs, onClaim }) {
   const dialog = useRef(null)
   useEffect(() => dialog.current.showModal(), [])
 
@@ -14,7 +13,7 @@ export default function OfflineReward({ sparkles, onClaim }) {
         <strong>{sparkles.toLocaleString('ja-JP')}個</strong>
         貯まりました
       </p>
-      <p className="note">最大 {OFFLINE.maxMs / 3_600_000} 時間ぶんまで貯まります</p>
+      <p className="note">最大 {maxMs / 3_600_000} 時間ぶんまで貯まります</p>
       <button type="button" className="buy-button" onClick={() => dialog.current.close()}>
         受け取る
       </button>

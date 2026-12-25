@@ -34,6 +34,7 @@ import {
 } from 'three'
 import { FIELD } from '../game/balance.js'
 import { clampToField } from '../game/world.js'
+import { STAGE_LOOKS } from './stageLooks.js'
 
 // 主人公から見たカメラと注視点の位置。向きは固定なので、画面の上がいつもフィールドの奥になる
 const CAMERA_OFFSET = new Vector3(0, 5.6, 8.5)
@@ -42,15 +43,6 @@ const LOOK_OFFSET = new Vector3(0, 1.4, -4)
 const SKY_STAR_OFFSET = new Vector3(0, 6.2, -34)
 
 const PIECE_HEIGHT = 0.7
-
-// 段階ごとの、育てている星の大きさと光の強さ
-const STAGE_LOOKS = {
-  1: { size: 0.35, glow: 4, color: '#fff6d6' },
-  2: { size: 1, glow: 7, color: '#ffdf9a' },
-  3: { size: 1.7, glow: 10, color: '#ffe07a' },
-  4: { size: 2.4, glow: 14, color: '#ffe680' },
-  5: { size: 2.9, glow: 19, color: '#fff3b8' },
-}
 
 const CONSTELLATION = [
   [-9, 2.2],
@@ -232,14 +224,15 @@ function createSkyStar(glowMap) {
   return {
     group,
     update(stage, sway) {
-      const { size, glow: glowSize, color } = STAGE_LOOKS[stage]
+      const look = STAGE_LOOKS[stage - 1]
+      const { size, glow: glowSize, color } = look
       material.color.set(color)
       body.scale.setScalar(size)
       body.rotation.y = sway * 0.35
       glow.scale.setScalar(glowSize * (1 + sway * 0.05))
-      rings.visible = stage >= 4
+      rings.visible = look.rings === true
       rings.rotation.set(sway * 0.15, 0.25 + sway * 0.1, 0)
-      constellation.visible = stage === 5
+      constellation.visible = look.constellation === true
     },
   }
 }
