@@ -1,31 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { LIGHT_HAND_LEVELS, SHOOTING_STARS, SHOP_ITEMS, STAGES } from './balance.js'
+import { ITEM_MAX_SEC, LIGHT_HAND_LEVELS, SHOOTING_STARS, SHOP_ITEMS, SKILLS, STAGES } from './balance.js'
 import {
   accrueOffline,
   autoBuy,
   autoBuyUnlocked,
   autoCollect,
-  autoCollectPerSecond,
   blessingInterval,
   buyAutoCollect,
   buyLightHand,
-  buyShopItem,
+  buyItem,
+  buySkill,
   buyStarHelper,
   canBuyAutoCollect,
   canBuyLightHand,
   canBuyStarHelper,
   catchShootingStar,
+  carryCapacity,
+  carryRoom,
   claimOffline,
+  consumeItem,
   createInitialState,
   collectPieces,
+  deliverPieces,
   fieldPieceCount,
   gainPerPiece,
   helperCollect,
-  helperPace,
-  luckyStarRatio,
-  maxOfflineSparkles,
+  itemCost,
+  magnetPull,
   nextLightHand,
-  nextShopCost,
+  nextSkillCost,
   nextStageProgress,
   nextUpgradeCost,
   offlineMaxMs,
@@ -35,6 +38,7 @@ import {
   playerSpeed,
   shootingStarDelay,
   stageForTotal,
+  tickItems,
   toggleAutoBuy,
   toggleAutoBuyTarget,
   toggleAutoCollect,
@@ -42,7 +46,10 @@ import {
 } from './game.js'
 
 const stateWith = (values) => ({ ...createInitialState(), ...values })
-const withShop = (shop, values) => stateWith({ ...values, shop: { ...createInitialState().shop, ...shop } })
+const withSkills = (skills, values) => stateWith({ ...values, skills: { ...createInitialState().skills, ...skills } })
+const withItems = (items, values) => stateWith({ ...values, items: { ...createInitialState().items, ...items } })
+// 拾って、そのままショップに納品する
+const collectAndDeliver = (state, count) => deliverPieces(collectPieces(state, count))
 const MAX_HAND = LIGHT_HAND_LEVELS.length - 1
 
 describe('バランス設定', () => {
@@ -64,47 +71,22 @@ describe('バランス設定', () => {
 })
 
 describe('かけらを拾う', () => {
-  it('最初は1個で1', () => {
-    expect(collectPieces(createInitialState(), 1)).toEqual({
-      sparkles: 1,
-      totalSparkles: 1,
-      stage: 1,
-      lightHandLevel: 0,
-      totalPieces: 1,
-      blessingPieces: 1,
-      shop: {
-        speed: 0, range: 0, bag: 0, starCall: 0, compass: 0, autoBoost: 0, helperBoost: 0, offlineBoost: 0,
-        fieldPieces: 0, pull: 0, crown: 0, starRate: 0, starLuck: 0, helperGain: 0, offlineHours: 0,
-      },
-      shootingStars: { small: 0, large: 0, gold: 0 },
-      autoCollectOwned: false,
-      autoCollectOn: false,
-      starHelperOwned: false,
-      starHelperOn: false,
-      autoBuyOn: false,
-      autoBuyTargets: {
-        lightHand: false,
-        autoCollect: false,
-        starHelper: false,
-        speed: false,
-        range: false,
-        bag: false,
-        starCall: false,
-        compass: false,
-        autoBoost: false,
-        helperBoost: false,
-        offlineBoost: false,
-        fieldPieces: false,
-        pull: false,
-        crown: false,
-        starRate: false,
-        starLuck: false,
-        helperGain: false,
-        offlineHours: false,
-      },
-      offlineSparkles: 0,
-      savedAt: 0,
-    })
+  it('最初は1個で1。袋に入るだけで、納品するまでは使えず、星も育たない', () => {
+    const next = collectPieces(stateWith({ sparkles: 49, totalSparkles: 49 }), 1)
+    expect(next).toEqual(
+      stateWith({
+        sparkles: 49,
+        totalSparkles: 49,
+        stage: 1,
+        totalPieces: 1,
+        blessingPieces: 1,
+        carriedPieces: 1,
+        carriedSparkles: 1,
+      }),
+    )
+    expect(deliverPieces(next)).toEqual(
+      stateWith({ sparkles: 50, totalSparkles: 50, stage: 2, totalPieces: 1, blessingPieces: 1 }),
+    )
   })
 
   it.each([
@@ -114,7 +96,7 @@ describe('かけらを拾う', () => {
     [3, 8],
     [10, 1024],
   ])('ひかりの手Lv%iなら1個で%i', (lightHandLevel, gain) => {
-    const next = collectPieces(stateWith({ lightHandLevel }), 1)
+    const next = collectAndDeliver(stateWith({ lightHandLevel }), 1)
     expect(next.sparkles).toBe(gain)
     expect(next.totalSparkles).toBe(gain)
   })
@@ -123,6 +105,39 @@ describe('かけらを拾う', () => {
     const state = createInitialState()
     collectPieces(state, 1)
     expect(state).toEqual(createInitialState())
+  })
+})
+
+describe('持てる数と納品', () => {
+  it('持てる数でいっぱいになると、それ以上拾えない', () => {
+    const full = collectPieces(stateWith({ carriedPieces: 28, carriedSparkles: 28 }), 5)
+    expect(full).toMatchObject({ carriedPieces: 30, carriedSparkles: 30, totalPieces: 2, blessingPieces: 2 })
+    expect(carryRoom(full)).toBe(0)
+    expect(collectPieces(full, 1)).toBe(full)
+  })
+
+  it('納品すると袋が空になり、また拾える。何も持っていなければ何も変わらない', () => {
+    const delivered = deliverPieces(stateWith({ carriedPieces: 30, carriedSparkles: 240, sparkles: 5, totalSparkles: 100 }))
+    expect(delivered).toMatchObject({ carriedPieces: 0, carriedSparkles: 0, sparkles: 245, totalSparkles: 340, stage: 3 })
+    expect(carryRoom(delivered)).toBe(30)
+    expect(deliverPieces(delivered)).toBe(delivered)
+  })
+
+  it('持っているかけらの量は、拾ったときのひかりの手で決まる', () => {
+    const picked = collectPieces(stateWith({ sparkles: 50 }), 10)
+    expect(deliverPieces(buyLightHand(picked)).sparkles).toBe(10)
+  })
+
+  it('自動で集めたかけら、流れ星、おやすみ進行は、袋がいっぱいでもそのまま使えるかけらになる', () => {
+    const full = stateWith({
+      carriedPieces: 30, carriedSparkles: 30, autoCollectOwned: true, autoCollectOn: true,
+      starHelperOwned: true, starHelperOn: true, offlineSparkles: 7,
+    })
+    for (const [next, gain] of [
+      [autoCollect(full), 1], [helperCollect(full), 1], [claimOffline(full), 7], [catchShootingStar(full, SHOOTING_STARS[0]), 20],
+    ]) {
+      expect(next).toMatchObject({ sparkles: gain, carriedPieces: 30, carriedSparkles: 30 })
+    }
   })
 })
 
@@ -172,16 +187,16 @@ describe('成長', () => {
     expect(stageForTotal(total)).toBe(stage)
   })
 
-  it('拾って必要量に届くと段階が上がる', () => {
-    expect(collectPieces(stateWith({ sparkles: 49, totalSparkles: 49 }), 1).stage).toBe(2)
+  it('拾って納品し、必要量に届くと段階が上がる', () => {
+    expect(collectAndDeliver(stateWith({ sparkles: 49, totalSparkles: 49 }), 1).stage).toBe(2)
   })
 
   it('手持ちではなく累計で育つ', () => {
-    expect(collectPieces(stateWith({ sparkles: 0, totalSparkles: 199, stage: 2 }), 1).stage).toBe(3)
+    expect(collectAndDeliver(stateWith({ sparkles: 0, totalSparkles: 199, stage: 2 }), 1).stage).toBe(3)
   })
 
   it('10億に届くと最終段階になる', () => {
-    expect(collectPieces(stateWith({ totalSparkles: 999_999_999, stage: 19 }), 1).stage).toBe(20)
+    expect(collectAndDeliver(stateWith({ totalSparkles: 999_999_999, stage: 19 }), 1).stage).toBe(20)
   })
 
   it('次段階までの残りと割合を返す', () => {
@@ -239,7 +254,7 @@ describe('流れ星', () => {
     [0.91, 'gold'],
     [0.999999, 'gold'],
   ])('乱数%fなら種類は%s', (random, id) => {
-    expect(pickShootingStar(createInitialState(), random).id).toBe(id)
+    expect(pickShootingStar(random).id).toBe(id)
   })
 
   it.each([
@@ -311,6 +326,10 @@ describe('ちいさな流れ星（自動収集）', () => {
 })
 
 describe('星座の加護', () => {
+  it('加護のボーナスも袋に入るが、個数には数えない', () => {
+    expect(collectPieces(stateWith({ blessingPieces: 99 }), 1)).toMatchObject({ carriedPieces: 1, carriedSparkles: 11, sparkles: 0 })
+  })
+
   it.each([
     [98, 0, 1],
     [99, 0, 11],
@@ -318,7 +337,7 @@ describe('星座の加護', () => {
     [99, 3, 88],
   ])('前の加護から%i個・ひかりの手Lv%iから1個拾うと%i', (blessingPieces, lightHandLevel, gain) => {
     const totalPieces = 1000 + blessingPieces
-    const next = collectPieces(stateWith({ totalPieces, blessingPieces, lightHandLevel }), 1)
+    const next = collectAndDeliver(stateWith({ totalPieces, blessingPieces, lightHandLevel }), 1)
     expect(next.sparkles).toBe(gain)
     expect(next.totalSparkles).toBe(gain)
     expect(next.totalPieces).toBe(totalPieces + 1)
@@ -332,10 +351,10 @@ describe('星座の加護', () => {
 
   it('羅針盤を途中で買っても進み具合は減らず、もう足りていれば次の1個でもらえる', () => {
     const before = stateWith({ sparkles: 1000, blessingPieces: 95 })
-    const bought = buyShopItem(before, 'compass')
+    const bought = buySkill(before, 'compass')
     expect(blessingInterval(bought)).toBe(88)
     expect(piecesUntilBlessing(bought)).toBe(1)
-    const next = collectPieces(bought, 1)
+    const next = collectAndDeliver(bought, 1)
     expect(next.sparkles).toBe(11)
     // 余った8個ぶんは次に回る
     expect(piecesUntilBlessing(next)).toBe(80)
@@ -344,28 +363,25 @@ describe('星座の加護', () => {
 
 describe('一度に何個も拾ったとき', () => {
   it('1個ずつ拾ったときと同じ結果になる', () => {
-    const start = withShop({ bag: 1, compass: 1 }, { totalPieces: 95, blessingPieces: 83, lightHandLevel: 2 })
+    const start = withSkills({ bag: 1, compass: 1, carry: 5 }, { totalPieces: 95, blessingPieces: 83, lightHandLevel: 2 })
     let oneByOne = start
-    for (let i = 0; i < 210; i += 1) oneByOne = collectPieces(oneByOne, 1)
-    expect(collectPieces(start, 210)).toEqual(oneByOne)
-    // 1個8。88個ごとなので、5、93、181個目の3回ぶんの加護が付く
-    expect(oneByOne.sparkles).toBe(8 * (210 + 3 * 10))
+    for (let i = 0; i < 105; i += 1) oneByOne = collectPieces(oneByOne, 1)
+    expect(collectPieces(start, 105)).toEqual(oneByOne)
+    // 1個8。88個ごとなので、5、93個目の2回ぶんの加護が付く
+    expect(oneByOne.carriedSparkles).toBe(8 * (105 + 2 * 10))
   })
 })
 
-describe('ショップ', () => {
-  const maxShop = Object.fromEntries(SHOP_ITEMS.map(({ id }) => [id, 10]))
-  // どの商品も買えるように、もとになる仕組みを解放しておく
-  const unlocked = { autoCollectOwned: true, starHelperOwned: true }
+describe('スキル', () => {
+  const maxSkills = Object.fromEntries(SKILLS.map(({ id }) => [id, 5]))
 
-  it('15種類あり、どれも最大レベル10で、値段も効果も段階的に上がる', () => {
-    expect(SHOP_ITEMS.map(({ id }) => id)).toEqual([
-      'speed', 'range', 'bag', 'starCall', 'compass', 'autoBoost', 'helperBoost', 'offlineBoost',
-      'fieldPieces', 'pull', 'crown', 'starRate', 'starLuck', 'helperGain', 'offlineHours',
+  it('8種類あり、どれも最大レベル5で、値段も効果も段階的に上がる', () => {
+    expect(SKILLS.map(({ name }) => name)).toEqual([
+      'すばやい足', '大きな袋', '星の目', 'ひろい手', 'かがやく袋', 'ながれ星の呼び声', '星座の羅針盤', 'おやすみの星',
     ])
-    for (const { costs, effects } of SHOP_ITEMS) {
-      expect(costs).toHaveLength(10)
-      expect(effects).toHaveLength(10)
+    for (const { costs, effects } of SKILLS) {
+      expect(costs).toHaveLength(5)
+      expect(effects).toHaveLength(5)
       for (let i = 1; i < costs.length; i += 1) {
         expect(costs[i]).toBeGreaterThan(costs[i - 1])
         expect(effects[i]).toBeGreaterThan(effects[i - 1])
@@ -373,141 +389,152 @@ describe('ショップ', () => {
     }
   })
 
-  it.each(SHOP_ITEMS)('$name はちょうどの額で買え、手持ちだけが減る', ({ id, costs }) => {
-    const short = stateWith({ ...unlocked, sparkles: costs[0] - 1, totalSparkles: 9000, stage: 6 })
-    expect(buyShopItem(short, id)).toBe(short)
-    const next = buyShopItem({ ...short, sparkles: costs[0] }, id)
-    expect(next).toEqual({ ...short, sparkles: 0, shop: { ...short.shop, [id]: 1 } })
-    expect(nextShopCost(next, id)).toBe(costs[1])
+  it.each(SKILLS)('$name はちょうどの額で買え、使えるかけらだけが減る', ({ id, costs }) => {
+    const short = stateWith({ sparkles: costs[0] - 1, totalSparkles: 9000, stage: 6 })
+    expect(buySkill(short, id)).toBe(short)
+    const next = buySkill({ ...short, sparkles: costs[0] }, id)
+    expect(next).toEqual({ ...short, sparkles: 0, skills: { ...short.skills, [id]: 1 } })
+    expect(nextSkillCost(next, id)).toBe(costs[1])
   })
 
-  it.each(SHOP_ITEMS)('$name は最大レベルではそれ以上買えない', ({ id }) => {
-    const max = stateWith({ ...unlocked, sparkles: 1e9, shop: maxShop })
-    expect(nextShopCost(max, id)).toBeNull()
-    expect(buyShopItem(max, id)).toBe(max)
+  it.each(SKILLS)('$name は最大レベルではそれ以上買えない', ({ id }) => {
+    const max = stateWith({ sparkles: 1e9, skills: maxSkills })
+    expect(nextSkillCost(max, id)).toBeNull()
+    expect(buySkill(max, id)).toBe(max)
+  })
+
+  it('v0.6のショップにあったスキルは、Lv 5までの値段と効果を引き継ぐ', () => {
+    const v06 = {
+      speed: [0.1, [100, 4_000, 25_000, 120_000, 500_000]],
+      range: [0.2, [150, 6_000, 40_000, 150_000, 600_000]],
+      bag: [1, [300, 12_000, 100_000, 400_000, 2_000_000]],
+      starCall: [1, [600, 15_000, 80_000, 300_000, 1_000_000]],
+      compass: [12, [1_000, 25_000, 120_000, 400_000, 1_200_000]],
+      offlineBoost: [0.02, [1_500, 30_000, 120_000, 400_000, 1_200_000]],
+      fieldPieces: [2, [400, 10_000, 60_000, 200_000, 800_000]],
+    }
+    for (const [id, [perLevel, costs]] of Object.entries(v06)) {
+      const skill = SKILLS.find((item) => item.id === id)
+      expect(skill.costs).toEqual(costs)
+      for (let level = 1; level <= 5; level += 1) expect(skill.effects[level - 1]).toBeCloseTo(perLevel * level)
+    }
+    expect([1, 2, 3, 4, 5].map((offlineBoost) => offlineMaxMs(withSkills({ offlineBoost })) / 3_600_000)).toEqual([4, 6, 8, 10, 12])
   })
 
   it('速さは1レベルで10%、範囲は20%増え、かけら1個あたりは2倍、3倍…と増える', () => {
     const base = createInitialState()
-    const shopState = (id, level) => stateWith({ shop: { ...base.shop, [id]: level } })
-    expect(playerSpeed(shopState('speed', 1)) / playerSpeed(base)).toBeCloseTo(1.1)
-    expect(playerSpeed(shopState('speed', 5)) / playerSpeed(base)).toBeCloseTo(1.5)
-    expect(pickupRange(shopState('range', 1)) / pickupRange(base)).toBeCloseTo(1.2)
-    expect(pickupRange(shopState('range', 5)) / pickupRange(base)).toBeCloseTo(2)
-    expect(collectPieces(shopState('bag', 1), 1).sparkles).toBe(2)
-    expect(collectPieces({ ...shopState('bag', 5), lightHandLevel: 3 }, 1).sparkles).toBe(48)
-    // Lv 6 からは、速さは5%ずつ、範囲は10%ずつ
-    expect(playerSpeed(shopState('speed', 10)) / playerSpeed(base)).toBeCloseTo(1.75)
-    expect(pickupRange(shopState('range', 10)) / pickupRange(base)).toBeCloseTo(2.5)
-    expect(collectPieces({ ...shopState('bag', 10), lightHandLevel: 3 }, 1).sparkles).toBe(88)
+    expect(playerSpeed(withSkills({ speed: 1 })) / playerSpeed(base)).toBeCloseTo(1.1)
+    expect(playerSpeed(withSkills({ speed: 5 })) / playerSpeed(base)).toBeCloseTo(1.5)
+    expect(pickupRange(withSkills({ range: 1 })) / pickupRange(base)).toBeCloseTo(1.2)
+    expect(pickupRange(withSkills({ range: 5 })) / pickupRange(base)).toBeCloseTo(2)
+    expect(collectAndDeliver(withSkills({ bag: 1 }), 1).sparkles).toBe(2)
+    expect(collectAndDeliver(withSkills({ bag: 5 }, { lightHandLevel: 3 }), 1).sparkles).toBe(48)
   })
 
-  it('ながれ星の呼び声を買うと、流れ星のボーナスが2倍、3倍…と増える', () => {
+  it('大きな袋は持てる数を15個ずつ、星の目はフィールドのかけらを2個ずつ増やす', () => {
+    expect([0, 1, 5].map((carry) => carryCapacity(withSkills({ carry })))).toEqual([30, 45, 105])
+    expect([0, 1, 5].map((fieldPieces) => fieldPieceCount(withSkills({ fieldPieces })))).toEqual([45, 47, 55])
+    expect(collectPieces(withSkills({ carry: 1 }), 99).carriedPieces).toBe(45)
+  })
+
+  it('ながれ星の呼び声で、流れ星のボーナスが2倍、3倍…と増え、流れるまでの時間も短くなる', () => {
     const [small, , gold] = SHOOTING_STARS
-    expect(catchShootingStar(withShop({ starCall: 1 }), small).sparkles).toBe(40)
-    expect(catchShootingStar(withShop({ starCall: 5 }, { lightHandLevel: 3 }), gold).sparkles).toBe(400 * 6)
+    expect(catchShootingStar(withSkills({ starCall: 1 }), small).sparkles).toBe(40)
+    expect(catchShootingStar(withSkills({ starCall: 5 }, { lightHandLevel: 3 }), gold).sparkles).toBe(400 * 6)
+    expect([0, 1, 5].map((starCall) => Math.round(shootingStarDelay(withSkills({ starCall }), 0)))).toEqual([20_000, 19_400, 17_000])
   })
 
-  it('星座の羅針盤を買うと、加護までの個数が12個ずつ減る', () => {
-    expect([0, 1, 2, 3, 4, 5].map((compass) => blessingInterval(withShop({ compass })))).toEqual([100, 88, 76, 64, 52, 40])
-    expect(collectPieces(withShop({ compass: 5 }, { blessingPieces: 39 }), 1).sparkles).toBe(11)
+  it('星座の羅針盤で、加護までの個数が12個ずつ減る', () => {
+    expect([0, 1, 2, 3, 4, 5].map((compass) => blessingInterval(withSkills({ compass })))).toEqual([100, 88, 76, 64, 52, 40])
+    expect(collectAndDeliver(withSkills({ compass: 5 }, { blessingPieces: 39 }), 1).sparkles).toBe(11)
   })
 
-  it('v0.5で買ったレベル（1〜5）の効果は、v0.6でも下がらない', () => {
-    const v05 = {
-      speed: 0.1, range: 0.2, bag: 1, starCall: 1, compass: 12, autoBoost: 0.1, helperBoost: 0.2, offlineBoost: 0.02,
-    }
-    for (const [id, perLevel] of Object.entries(v05)) {
-      const { effects } = SHOP_ITEMS.find((item) => item.id === id)
-      for (let level = 1; level <= 5; level += 1) expect(effects[level - 1]).toBeCloseTo(perLevel * level)
-    }
-    expect([1, 2, 3, 4, 5].map((offlineBoost) => offlineMaxMs(withShop({ offlineBoost })) / 3_600_000)).toEqual([4, 6, 8, 10, 12])
-  })
-
-  it('星くずの種を買うと、フィールドのかけらが2個ずつ増える', () => {
-    expect([0, 1, 10].map((fieldPieces) => fieldPieceCount(withShop({ fieldPieces })))).toEqual([45, 47, 65])
-  })
-
-  it('加護の冠を買うと、星座の加護のボーナスがかけら1個ぶんずつ増える', () => {
-    const last = (crown) => collectPieces(withShop({ crown }, { blessingPieces: 99, lightHandLevel: 3 }), 1).sparkles
-    expect([0, 1, 10].map(last)).toEqual([8 * 11, 8 * 12, 8 * 21])
-  })
-
-  it('流れ星の笛を買うと、流れ星が流れるまでの時間が3%ずつ短くなる', () => {
-    expect([0, 1, 10].map((starRate) => Math.round(shootingStarDelay(withShop({ starRate }), 0)))).toEqual([20_000, 19_400, 14_000])
-  })
-
-  it('金色のベルを買うと、大きな流れ星と金の流れ星が出やすくなる', () => {
-    expect(luckyStarRatio(createInitialState())).toBeCloseTo(0.4)
-    expect(luckyStarRatio(withShop({ starLuck: 1 }))).toBeCloseTo(44 / 104)
-    const max = withShop({ starLuck: 10 })
-    expect(luckyStarRatio(max)).toBeCloseTo(80 / 140)
-    expect([0, 0.42, 0.44, 0.78, 0.79, 0.999999].map((random) => pickShootingStar(max, random).id)).toEqual([
-      'small', 'small', 'large', 'large', 'gold', 'gold',
-    ])
-  })
-
-  it('手伝いの手袋を買うと、星の手伝いが拾う量が増えるが、自分で拾うより少ない', () => {
-    const gain = (level) => helperCollect(withShop({ helperGain: level }, { lightHandLevel: 10, starHelperOn: true })).sparkles
-    expect([0, 1, 5, 10].map(gain)).toEqual([512, 532, 614, 716])
-    expect(gain(10)).toBeLessThan(1024)
-  })
-
-  it('夢の砂時計を買うと、おやすみ進行の上限が1時間ずつ延びる', () => {
-    expect([0, 1, 10].map((offlineHours) => maxOfflineSparkles(withShop({ offlineHours })))).toEqual([720, 1080, 4320])
-    expect(offlineMaxMs(withShop({ offlineBoost: 10, offlineHours: 10 }))).toBe(22 * 3_600_000)
-  })
-
-  it('どの強化の組み合わせでも、かけらの量は整数のまま', () => {
-    for (let level = 0; level <= 10; level += 1) {
+  it('どの強化の組み合わせでも、かけらの量とアイテムの値段は整数のまま', () => {
+    for (let level = 0; level <= 5; level += 1) {
       for (let lightHandLevel = 0; lightHandLevel <= MAX_HAND; lightHandLevel += 1) {
-        const state = withShop(Object.fromEntries(SHOP_ITEMS.map(({ id }) => [id, level])), {
+        const state = withSkills(Object.fromEntries(SKILLS.map(({ id }) => [id, level])), {
           lightHandLevel, autoCollectOn: true, starHelperOn: true, savedAt: 1,
         })
         const gains = [
-          collectPieces(state, 500), autoCollect(state), helperCollect(state),
+          collectAndDeliver(state, 500), autoCollect(state), helperCollect(state),
           ...SHOOTING_STARS.map((type) => catchShootingStar(state, type)),
         ]
         for (const { sparkles } of gains) expect(Number.isSafeInteger(sparkles)).toBe(true)
+        for (const { id } of SHOP_ITEMS) expect(Number.isSafeInteger(itemCost(state, id))).toBe(true)
         expect(Number.isSafeInteger(accrueOffline(state, 12_345_678).offlineSparkles)).toBe(true)
       }
     }
-  })
-
-  it('流れ星のしずくを買うたびに、自動で集まる量が増える', () => {
-    const perSecond = (autoBoost, lightHandLevel) => autoCollectPerSecond(withShop({ autoBoost }, { lightHandLevel }))
-    expect([0, 1, 2, 3, 4, 5].map((level) => perSecond(level, 4))).toEqual([1, 3, 5, 6, 8, 9])
-    // かけら1個の量が1でも、買えば増える
-    expect(perSecond(1, 0)).toBe(2)
-    const on = withShop({ autoBoost: 5 }, { lightHandLevel: 4, autoCollectOwned: true, autoCollectOn: true })
-    expect(autoCollect(on)).toMatchObject({ sparkles: 9, totalSparkles: 9 })
-  })
-
-  it('つばさのお守りを買うと、星の手伝いが1レベルで20%速くなる', () => {
-    expect(helperPace(createInitialState())).toBe(1)
-    expect(helperPace(withShop({ helperBoost: 5 }))).toBeCloseTo(2)
-  })
-
-  it.each([
-    ['autoBoost', 'autoCollectOwned'],
-    ['helperBoost', 'starHelperOwned'],
-    ['helperGain', 'starHelperOwned'],
-  ])('%s は、もとの仕組みを解放するまで買えず、自動購入でも飛ばされる', (id, owned) => {
-    const autoBuyTargets = { ...createInitialState().autoBuyTargets, [id]: true, bag: true }
-    const locked = stateWith({ sparkles: 2e9, lightHandLevel: 1, autoBuyOn: true, autoBuyTargets })
-    expect(buyShopItem(locked, id)).toBe(locked)
-    let state = locked
-    for (let i = 0; i < 15; i += 1) state = autoBuy(state)
-    expect(state.shop).toMatchObject({ bag: 10, [id]: 0 })
-    expect(buyShopItem({ ...locked, [owned]: true }, id).shop[id]).toBe(1)
   })
 
   it('自動購入の対象にも選べる', () => {
     const autoBuyTargets = { ...createInitialState().autoBuyTargets, speed: true, bag: true }
     let state = stateWith({ sparkles: 420, lightHandLevel: 1, autoBuyOn: true, autoBuyTargets })
     state = autoBuy(autoBuy(state))
-    expect(state).toMatchObject({ sparkles: 20, shop: { speed: 1, range: 0, bag: 1 } })
+    expect(state).toMatchObject({ sparkles: 20, skills: { speed: 1, range: 0, bag: 1 } })
     expect(autoBuy(state)).toBe(state)
+  })
+})
+
+describe('ショップのアイテム', () => {
+  it('7種類ある（星集めロボットはまだない）', () => {
+    expect(SHOP_ITEMS.map(({ name }) => name)).toEqual([
+      '星の磁石', 'ひかりのコンパス', 'ダッシュの羽', '流れ星の笛', '星のランタン', 'ワープの星', '大きなカゴ',
+    ])
+  })
+
+  it.each(SHOP_ITEMS)('$name はちょうどの額で買え、足りないと買えない', ({ id, minCost, durationSec }) => {
+    const short = stateWith({ sparkles: minCost - 1, totalSparkles: 100 })
+    expect(buyItem(short, id)).toBe(short)
+    const next = buyItem({ ...short, sparkles: minCost }, id)
+    expect(next).toEqual({ ...short, sparkles: 0, items: { ...short.items, [id]: durationSec ?? 1 } })
+  })
+
+  it('値段は、かけら1個あたりの量に合わせて上がる', () => {
+    expect(itemCost(stateWith({ lightHandLevel: 3 }), 'magnet')).toBe(320)
+    expect(itemCost(withSkills({ bag: 5 }, { lightHandLevel: 10 }), 'warp')).toBe(15 * 6144)
+  })
+
+  it.each([0, 1, 2, 3, 10])('ひかりの手Lv%iで、流れ星の笛を吹き続けるだけでは増えない', (lightHandLevel) => {
+    for (const starCall of [0, 1, 5]) {
+      const state = withSkills({ starCall }, { lightHandLevel })
+      const total = SHOOTING_STARS.reduce((sum, { weight }) => sum + weight, 0)
+      const average = SHOOTING_STARS.reduce((sum, type) => sum + catchShootingStar(state, type).sparkles * type.weight, 0) / total
+      expect(itemCost(state, 'whistle')).toBeGreaterThan(average)
+    }
+  })
+
+  it('時間で切れるアイテムは、買い足すと上限まで延び、1秒ずつ減って切れる', () => {
+    let state = stateWith({ sparkles: 1e6 })
+    for (let i = 0; i < 9; i += 1) state = buyItem(state, 'magnet')
+    expect(state.items.magnet).toBe(ITEM_MAX_SEC)
+    const almost = withItems({ magnet: 2, dash: 1, warp: 3 })
+    expect(tickItems(almost).items).toMatchObject({ magnet: 1, dash: 0, warp: 3 })
+    const over = tickItems(tickItems(almost))
+    expect(over.items).toMatchObject({ magnet: 0, dash: 0, warp: 3 })
+    expect(tickItems(over)).toBe(over)
+  })
+
+  it('星の磁石とダッシュの羽は、効いている間だけ引き寄せ、速くなる', () => {
+    expect([0, 1].map((magnet) => magnetPull(withItems({ magnet })))).toEqual([0, 3])
+    expect(playerSpeed(withItems({ dash: 1 }))).toBe(playerSpeed(createInitialState()) * 2)
+  })
+
+  it('ワープの星は5個まで持てて、使うと減り、なければ使えない', () => {
+    let state = stateWith({ sparkles: 1e6 })
+    for (let i = 0; i < 9; i += 1) state = buyItem(state, 'warp')
+    expect(state.items.warp).toBe(5)
+    expect(consumeItem(state, 'warp').items.warp).toBe(4)
+    const none = createInitialState()
+    expect(consumeItem(none, 'warp')).toBe(none)
+  })
+
+  it('大きなカゴは、ふだんの上限を超えて納品すると使い終わり、少しだけの納品ではなくならない', () => {
+    const basket = withItems({ basket: 1 })
+    expect(carryCapacity(basket)).toBe(90)
+    expect(collectAndDeliver(basket, 30).items.basket).toBe(1)
+    const used = collectAndDeliver(basket, 100)
+    expect(used).toMatchObject({ sparkles: 90, items: { basket: 0 } })
+    expect(carryCapacity(used)).toBe(30)
   })
 })
 
@@ -554,7 +581,7 @@ describe('自動購入', () => {
     expect(autoBuyUnlocked(locked)).toBe(false)
     expect(toggleAutoBuy(locked)).toBe(locked)
     expect(toggleAutoBuyTarget(locked, 'lightHand')).toBe(locked)
-    for (const owned of [{ lightHandLevel: 1 }, { autoCollectOwned: true }, { starHelperOwned: true }, { shop: { ...createInitialState().shop, bag: 1 } }]) {
+    for (const owned of [{ lightHandLevel: 1 }, { autoCollectOwned: true }, { starHelperOwned: true }, { skills: { ...createInitialState().skills, bag: 1 } }]) {
       expect(toggleAutoBuy(stateWith(owned)).autoBuyOn).toBe(true)
     }
   })
@@ -635,7 +662,7 @@ describe('おやすみ進行', () => {
     [5, 4, HOUR, 360 + 5760],
     [5, 4, 100 * HOUR, 12 * 6120],
   ])('おやすみの星Lv%i・ひかりの手Lv%iで%iミリ秒離れると%iかけら', (offlineBoost, lightHandLevel, elapsed, sparkles) => {
-    const state = withShop({ offlineBoost }, { savedAt, lightHandLevel })
+    const state = withSkills({ offlineBoost }, { savedAt, lightHandLevel })
     expect(accrueOffline(state, savedAt + elapsed).offlineSparkles).toBe(sparkles)
   })
 

@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test'
 import {
   ONE_PIECE,
   catchStar,
+  collectAndDeliver,
   collectOne,
+  deliver,
   expectNoOverflow,
   placePieces,
   lightHandButton,
@@ -12,6 +14,7 @@ import {
   startFrom,
   waitForShootingStar,
   walkFor,
+  warp,
   watchErrors,
 } from './helpers.js'
 
@@ -122,7 +125,7 @@ test('図鑑はEscキーでも閉じられ、続けて遊べる', async ({ page,
   await expect(page.getByRole('dialog', { name: '流れ星の図鑑' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await collectOne(page, hasTouch)
+  await collectAndDeliver(page, hasTouch)
   await expect(sparkles(page)).toHaveText('1')
 })
 
@@ -134,7 +137,8 @@ test('ちいさな流れ星を解放すると自動で集まり、オフで止�
   await expect(buy).toBeDisabled()
   await expect(page.getByTestId('auto-collect-status')).toHaveText('未解放')
   await expect(autoSwitch(page)).toHaveCount(0)
-  await collectOne(page, hasTouch)
+  await collectAndDeliver(page, hasTouch)
+  await expect(buy).toBeEnabled()
   // 時計を止めて、時間の進みをテストだけで決める
   await page.clock.pauseAt(Date.now() + 60_000)
   await buy.click()
@@ -186,7 +190,7 @@ test('100個目を拾うと星座の加護のボーナスと演出が出て、�
   await placePieces(page, ONE_PIECE)
   await startFrom(page, { sparkles: 99, totalSparkles: 99, stage: 2, totalPieces: 98 })
   await expect(page.getByTestId('blessing-remaining')).toHaveText('あと 2 個拾うと +10 かけら')
-  await collectOne(page, hasTouch)
+  await collectAndDeliver(page, hasTouch)
   await expect(sparkles(page)).toHaveText('100')
   await expect(page.getByTestId('blessing')).toHaveCount(0)
   await page.reload()
@@ -195,6 +199,9 @@ test('100個目を拾うと星座の加護のボーナスと演出が出て、�
   await collectOne(page, hasTouch)
   await expect(page.getByTestId('blessing')).toHaveText('星座の加護+10')
   await expect(page.getByTestId('gain-pop')).toHaveText('+1')
+  await expect(page.getByTestId('carry')).toHaveText('1 / 30')
+  await expect(page.getByTestId('carry-value')).toHaveText('納品すると +11')
+  await deliver(page, hasTouch)
   await expect(sparkles(page)).toHaveText('111')
   await expect(page.getByTestId('total-pieces')).toHaveText('累計 100 個')
   await expect(page.getByTestId('blessing')).toHaveCount(0)
@@ -202,7 +209,7 @@ test('100個目を拾うと星座の加護のボーナスと演出が出て、�
   await page.reload()
   await expect(sparkles(page)).toHaveText('111')
   await expect(page.getByTestId('total-pieces')).toHaveText('累計 100 個')
-  await collectOne(page, hasTouch)
+  await collectAndDeliver(page, hasTouch)
   await expect(sparkles(page)).toHaveText('112')
 })
 
@@ -215,7 +222,8 @@ test('演出が重なっても、大きな回数でも、横にはみ出さな�
     totalSparkles: 999_999_999,
     stage: 19,
     lightHandLevel: 10,
-    shop: { bag: 10, starCall: 10 },
+    skills: { bag: 5, starCall: 5 },
+    items: { warp: 1 },
     totalPieces: 9999999,
     shootingStars: { small: 1234567, large: 12, gold: 0 },
     autoCollectOwned: true,
@@ -223,6 +231,8 @@ test('演出が重なっても、大きな回数でも、横にはみ出さな�
   })
   await waitForShootingStar(page, 40_000)
   await walkFor(page, 'right', 700, hasTouch)
+  await warp(page)
+  await page.clock.runFor(50)
   // 画面を撮っている間に飛び去らないよう、流れる途中の位置で止める。歩く前に止めると、ドラッグを始める場所に重なる
   await shootingStar(page).evaluate((element) => {
     const [flight] = element.getAnimations()
@@ -235,7 +245,7 @@ test('演出が重なっても、大きな回数でも、横にはみ出さな�
   await page.screenshot({ path: testInfo.outputPath('effects.png') })
   await catchStar(page, hasTouch)
   await expect(page.getByTestId('catch-pop')).toBeVisible()
-  await expectNoOverflow(page, '.header > *, .panel, .panel *, .celebration p, .blessing, .catch-pop')
+  await expectNoOverflow(page, '.header > *, .panel, .panel *, .celebration p, .blessing, .catch-pop, .delivery')
   await page.waitForTimeout(400)
   await page.screenshot({ path: testInfo.outputPath('catch.png'), fullPage: true })
 

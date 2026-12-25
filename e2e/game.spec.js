@@ -2,7 +2,10 @@ import { expect, test } from '@playwright/test'
 import {
   ONE_PIECE,
   SAVE_KEY,
+  carry,
+  collectAndDeliver,
   collectOne,
+  deliver,
   expectNoOverflow,
   field,
   lightHandButton as buyButton,
@@ -16,7 +19,7 @@ import {
 
 watchErrors(test)
 
-test('初期状態から始まり、歩いて拾うと貯まって演出が出る', async ({ page, hasTouch }) => {
+test('初期状態から始まり、歩いて拾うと演出が出て、納品すると使えるかけらになる', async ({ page, hasTouch }) => {
   await placePieces(page, ONE_PIECE)
   await page.goto('/')
   await expect(sparkles(page)).toHaveText('0')
@@ -29,6 +32,11 @@ test('初期状態から始まり、歩いて拾うと貯まって演出が出�
   await collectOne(page, hasTouch)
   await expect(page.getByTestId('gain-pop')).toHaveText('+1')
   await expect(page.locator('.particle').first()).toBeAttached()
+  await expect(carry(page)).toHaveText('1 / 30')
+  await expect(sparkles(page)).toHaveText('0')
+  await expect(page.getByTestId('stage-remaining')).toContainText('あと 50 かけら')
+  await deliver(page, hasTouch)
+  await expect(page.getByTestId('delivery')).toHaveText('1個を納品+1')
   await expect(sparkles(page)).toHaveText('1')
   await expect(page.getByTestId('stage-remaining')).toContainText('あと 49 かけら')
   await expect(page.locator('.field-hint')).toHaveCount(0)
@@ -36,19 +44,22 @@ test('初期状態から始まり、歩いて拾うと貯まって演出が出�
 })
 
 test('最初から遊んで、段階が上がり、ひかりの手を買い、再読み込みで復元される', async ({ page, hasTouch }) => {
-  // 右へ一列に並んだかけらを拾い、残りがある左へ折り返す
-  await placePieces(page, Array.from({ length: 30 }, (_, i) => [4 + i * 0.35, 0]))
+  // 右へ一列に並んだかけらを、いっぱいになるまで拾って納品する。2回で段階2に届く
+  await placePieces(page, Array.from({ length: 40 }, (_, i) => [4 + i * 0.06, 0]))
   await page.goto('/')
-  let stop = await startWalking(page, 'right', hasTouch)
-  await expect.poll(() => readNumber(sparkles(page))).toBeGreaterThanOrEqual(30)
-  await stop()
-  expect(await readNumber(sparkles(page))).toBeLessThan(50)
-  await expect(page.getByTestId('stage-level')).toHaveText('段階 1 / 20')
-  await expect(page.getByTestId('celebration')).toHaveCount(0)
-
-  stop = await startWalking(page, 'left', hasTouch)
-  await expect(page.getByTestId('celebration')).toContainText('星の芽', { timeout: 15_000 })
-  await stop()
+  for (let trip = 1; trip <= 2; trip += 1) {
+    let stop = await startWalking(page, 'right', hasTouch)
+    await expect.poll(async () => (await carry(page).textContent()).split(' ')[0]).toBe('30')
+    await stop()
+    stop = await startWalking(page, 'up', hasTouch)
+    await expect(carry(page)).toHaveText('0 / 30')
+    if (trip === 2) await expect(page.getByTestId('celebration')).toContainText('星の芽')
+    await stop()
+    await expect(sparkles(page)).toHaveText(String(trip * 30))
+    await expect(page.getByTestId('stage-level')).toHaveText(`段階 ${trip} / 20`)
+    // 開き直すと、かけらはまた同じ場所に並び、中央から始まる
+    if (trip === 1) await page.reload()
+  }
   await expect(page.getByTestId('stage-level')).toHaveText('段階 2 / 20')
   await expect(field(page)).toHaveAttribute('data-stage', '2')
   await expect(page.getByTestId('celebration')).toHaveCount(0)
@@ -65,7 +76,7 @@ test('最初から遊んで、段階が上がり、ひかりの手を買い、�
   await expect(page.getByTestId('stage-remaining')).toContainText(`あと ${200 - before} かけら`)
   await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 1')
   await expect(page.getByTestId('celebration')).toHaveCount(0)
-  stop = await startWalking(page, 'right', hasTouch)
+  const stop = await startWalking(page, 'right', hasTouch)
   await expect(page.getByTestId('gain-pop').first()).toHaveText('+2')
   await stop()
 })
@@ -94,7 +105,7 @@ for (const [total, stage, name] of [
     await placePieces(page, ONE_PIECE)
     await startFrom(page, { sparkles: 0, totalSparkles: total, stage: stage - 1, lightHandLevel: 0 })
     await expect(page.getByTestId('stage-level')).toHaveText(`段階 ${stage - 1} / 20`)
-    await collectOne(page, hasTouch)
+    await collectAndDeliver(page, hasTouch)
     await expect(page.getByTestId('celebration')).toContainText(name)
     await expect(page.getByTestId('stage-level')).toHaveText(`段階 ${stage} / 20`)
     await expect(field(page)).toHaveAttribute('data-stage', String(stage))
@@ -114,8 +125,9 @@ test('ひかりの手を最大まで買える', async ({ page, hasTouch }) => {
   await expect(buyButton(page)).toBeDisabled()
   await expect(buyButton(page)).toHaveText('最大レベル')
   await collectOne(page, hasTouch)
-  await expect(sparkles(page)).toHaveText('1,024')
   await expect(page.getByTestId('gain-pop')).toHaveText('+1,024')
+  await deliver(page, hasTouch)
+  await expect(sparkles(page)).toHaveText('1,024')
 })
 
 test('壊れたセーブデータでも初期状態で遊べる', async ({ page, hasTouch }) => {
@@ -124,7 +136,7 @@ test('壊れたセーブデータでも初期状態で遊べる', async ({ page,
   await page.evaluate((key) => localStorage.setItem(key, '{broken'), SAVE_KEY)
   await page.reload()
   await expect(sparkles(page)).toHaveText('0')
-  await collectOne(page, hasTouch)
+  await collectAndDeliver(page, hasTouch)
   await expect(sparkles(page)).toHaveText('1')
 })
 
@@ -136,7 +148,7 @@ test('保存できない環境では知らせて、遊びは続けられる', as
     }
   })
   await page.goto('/')
-  await collectOne(page, hasTouch)
+  await collectAndDeliver(page, hasTouch)
   await expect(page.getByRole('alert')).toContainText('保存できませんでした')
   await expect(sparkles(page)).toHaveText('1')
 })
@@ -146,10 +158,12 @@ test('放置しても、フィールドをタップしただけでも増えな�
   await page.clock.install()
   await startFrom(page, { sparkles: 500, totalSparkles: 500, stage: 3, lightHandLevel: 3 })
   await collectOne(page, hasTouch)
+  await deliver(page, hasTouch)
   await expect(sparkles(page)).toHaveText('508')
   if (hasTouch) await field(page).tap()
   else await field(page).click()
   await page.clock.runFor(15_000)
+  await expect(carry(page)).toHaveText('0 / 30')
   await expect(sparkles(page)).toHaveText('508')
 })
 
@@ -157,11 +171,11 @@ test('横にはみ出さず、フィールドと購入ボタンが画面内に�
   await placePieces(page, ONE_PIECE)
   for (const save of [
     { sparkles: 0, totalSparkles: 0, stage: 1, lightHandLevel: 0 },
-    { sparkles: 1_234_567_890, totalSparkles: 1_234_567_890, stage: 20, lightHandLevel: 9, shop: { bag: 10 } },
+    { sparkles: 1_234_567_890, totalSparkles: 1_234_567_890, stage: 20, lightHandLevel: 9, skills: { bag: 5, carry: 5 }, items: { warp: 5, magnet: 300, basket: 1 } },
   ]) {
     await startFrom(page, save)
     await collectOne(page, hasTouch)
-    await expectNoOverflow(page, '.header > *, .field, .field-menu > *, .panel, .panel *')
+    await expectNoOverflow(page, '.header > *, .field, .field-menu > *, .field-actions > *, .carry, .carry *, .panel, .panel *')
     await expect(field(page)).toBeInViewport({ ratio: 1 })
     await expect(buyButton(page)).toBeInViewport({ ratio: 1 })
     await page.screenshot({ path: testInfo.outputPath(`stage-${save.stage}.png`) })

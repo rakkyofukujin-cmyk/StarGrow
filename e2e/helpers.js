@@ -1,21 +1,25 @@
 import { expect } from '@playwright/test'
-import { FIELD } from '../src/game/balance.js'
+import { CONTROLS, FIELD } from '../src/game/balance.js'
 
 export const SAVE_KEY = 'stargrow.save'
 
 export const field = (page) => page.getByRole('application', { name: /星空のフィールド/ })
+// sparkles は納品ずみの使えるかけら、carry は袋の中身（「持っている数 / 持てる数」）
 export const sparkles = (page) => page.getByTestId('sparkles')
+export const carry = (page) => page.getByTestId('carry')
 export const panel = (page, name) => page.getByRole('region', { name, exact: true })
 export const shootingStar = (page) => page.getByTestId('shooting-star')
 export const shop = (page) => page.getByRole('dialog', { name: 'ショップ' })
-export const openShop = (page) => page.getByRole('button', { name: 'ショップ' }).click()
+export const shopButton = (page) => page.getByRole('button', { name: 'ショップで買い物' })
+export const skills = (page) => page.getByRole('dialog', { name: 'スキル' })
+export const openSkills = (page) => page.getByRole('button', { name: 'スキル', exact: true }).click()
 // 閉じたことがアプリに伝わる（ダイアログが画面から消える）まで待つ。それより前に押したキーは、
 // まだ操作を止めている間なので受け付けられない。本物のキーボードと違い、押し続けても繰り返し入力されない
 export async function closeDialog(page) {
   await page.getByRole('button', { name: 'とじる' }).click()
   await expect(page.locator('dialog')).toHaveCount(0)
 }
-export const buyButton = (page, name) => shop(page).getByRole('listitem', { name }).getByRole('button')
+export const buyButton = (page, name) => page.getByRole('dialog').getByRole('listitem', { name }).getByRole('button')
 export const lightHandButton = (page) => panel(page, 'ひかりの手').getByRole('button')
 export const readSave = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY)
 export const readNumber = async (locator) => Number((await locator.textContent()).replace(/[^0-9]/g, ''))
@@ -57,7 +61,8 @@ export async function startWalking(page, direction, hasTouch) {
     return () => page.keyboard.up(key)
   }
   const box = await field(page).boundingBox()
-  const [x, y] = [box.x + box.width / 2, box.y + box.height * 0.6]
+  // 左半分のドラッグで歩く
+  const [x, y] = [box.x + box.width * 0.25, box.y + box.height * 0.6]
   const devtools = await page.context().newCDPSession(page)
   const touch = (type, touchPoints) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints })
   await touch('touchStart', [{ x, y }])
@@ -73,6 +78,55 @@ export async function collectOne(page, hasTouch) {
   const stop = await startWalking(page, 'right', hasTouch)
   await expect.poll(() => readNumber(page.getByTestId('total-pieces')), { intervals: [50] }).toBe(before + 1)
   await stop()
+}
+
+// ONE_PIECE を拾った場所から、奥のショップまで歩いて納品する
+export async function deliver(page, hasTouch) {
+  const stop = await startWalking(page, 'up', hasTouch)
+  await expect(carry(page)).toHaveText(/^0 \//)
+  await stop()
+}
+
+export async function collectAndDeliver(page, hasTouch) {
+  await collectOne(page, hasTouch)
+  await deliver(page, hasTouch)
+}
+
+// 時計を止めているときに、ONE_PIECE を拾って納品する
+export async function collectAndDeliverPaused(page, hasTouch) {
+  await walkFor(page, 'right', 700, hasTouch)
+  await walkFor(page, 'up', 1200, hasTouch)
+}
+
+// 右へ radians だけ見回す（マイナスなら左）。PC幅ではマウス、スマホ幅では画面の右半分のタッチのドラッグを使う
+export async function lookAround(page, radians, hasTouch) {
+  await expect(page.locator('.field canvas')).toBeVisible()
+  const box = await field(page).boundingBox()
+  const y = box.y + box.height * 0.6
+  const perDrag = 100
+  let rest = radians / (hasTouch ? CONTROLS.touchLook : CONTROLS.mouseLook)
+  const devtools = hasTouch && (await page.context().newCDPSession(page))
+  const touch = (type, touchPoints) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints })
+  while (Math.abs(rest) > 0.5) {
+    const dx = Math.sign(rest) * Math.min(perDrag, Math.abs(rest))
+    const from = box.x + box.width * 0.75 - dx / 2
+    if (hasTouch) {
+      await touch('touchStart', [{ x: from, y }])
+      await touch('touchMove', [{ x: from + dx, y }])
+      await touch('touchEnd', [])
+    } else {
+      await page.mouse.move(from, y)
+      await page.mouse.down()
+      await page.mouse.move(from + dx, y, { steps: 4 })
+      await page.mouse.up()
+    }
+    rest -= dx
+  }
+}
+
+// ワープの星を使って、ショップの前へ行く
+export async function warp(page) {
+  await page.getByRole('button', { name: /ワープの星を使う/ }).click()
 }
 
 // 時計を止めている（page.clock.pauseAt のあとの）ときに、ms のあいだ歩く
@@ -142,7 +196,7 @@ export function watchErrors(test) {
   })
 }
 
-// どの商品も、少なくともLv 1は買える手持ち
+// どのスキルも、少なくともLv 1は買える手持ち
 export const RICH = { sparkles: 100_000, totalSparkles: 100_000 }
 
 // 時計を止めて始め、時間の進みをテストだけで決める
@@ -152,11 +206,11 @@ export async function startPaused(page, save) {
   await page.clock.pauseAt(Date.now() + 60_000)
 }
 
-// ショップを開き、商品をひとつ買って、効果の表示を確かめて閉じる
-export async function buyOnce(page, name, id, effect) {
-  await openShop(page)
+// スキルをひとつ買って、効果の表示を確かめて閉じる
+export async function buySkillOnce(page, name, id, effect) {
+  await openSkills(page)
   await buyButton(page, name).click()
-  await expect(page.getByTestId(`shop-level-${id}`)).toHaveText('Lv 1 / 10')
-  await expect(page.getByTestId(`shop-effect-${id}`)).toHaveText(effect)
+  await expect(page.getByTestId(`skill-level-${id}`)).toHaveText('Lv 1 / 5')
+  await expect(page.getByTestId(`skill-effect-${id}`)).toHaveText(effect)
   await closeDialog(page)
 }

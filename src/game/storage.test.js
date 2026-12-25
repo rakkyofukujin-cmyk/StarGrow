@@ -25,10 +25,10 @@ describe('セーブ／ロード', () => {
       lightHandLevel: 2,
       totalPieces: 123,
       blessingPieces: 35,
-      shop: {
-        speed: 5, range: 0, bag: 2, starCall: 1, compass: 3, autoBoost: 4, helperBoost: 0, offlineBoost: 2,
-        fieldPieces: 10, pull: 6, crown: 7, starRate: 8, starLuck: 9, helperGain: 1, offlineHours: 3,
-      },
+      carriedPieces: 12,
+      carriedSparkles: 48,
+      skills: { speed: 5, carry: 1, range: 0, bag: 2, starCall: 1, compass: 3, offlineBoost: 2, fieldPieces: 4 },
+      items: { magnet: 45, glow: 0, dash: 300, whistle: 1, lantern: 3, warp: 5, basket: 1 },
       shootingStars: { small: 4, large: 2, gold: 1 },
       autoCollectOwned: true,
       autoCollectOn: false,
@@ -60,7 +60,10 @@ describe('セーブ／ロード', () => {
       lightHandLevel: 0,
       totalPieces: 0,
       blessingPieces: 0,
-      shop: createInitialState().shop,
+      carriedPieces: 0,
+      carriedSparkles: 0,
+      skills: createInitialState().skills,
+      items: createInitialState().items,
       shootingStars: { small: 0, large: 0, gold: 0 },
       autoCollectOwned: false,
       autoCollectOn: false,
@@ -108,7 +111,7 @@ describe('セーブ／ロード', () => {
     })
   })
 
-  it('v0.3のきらめきを1:1で引き継ぎ、タップ数は拾った個数になり、ショップは未購入から始まる', () => {
+  it('v0.3のきらめきを1:1で引き継ぎ、タップ数は拾った個数になり、スキルは未購入から始まる', () => {
     const v03 = {
       sparkles: 1234,
       totalSparkles: 5678,
@@ -131,7 +134,10 @@ describe('セーブ／ロード', () => {
       stage: 5,
       totalPieces: 777,
       blessingPieces: 77,
-      shop: createInitialState().shop,
+      carriedPieces: 0,
+      carriedSparkles: 0,
+      skills: createInitialState().skills,
+      items: createInitialState().items,
       autoBuyTargets: { ...createInitialState().autoBuyTargets, ...autoBuyTargets },
     })
   })
@@ -159,14 +165,17 @@ describe('セーブ／ロード', () => {
       ...v04,
       stage: 7,
       blessingPieces: 99,
-      shop: { ...createInitialState().shop, ...shop },
+      carriedPieces: 0,
+      carriedSparkles: 0,
+      skills: { ...createInitialState().skills, ...shop },
+      items: createInitialState().items,
       autoBuyTargets: { ...createInitialState().autoBuyTargets, ...autoBuyTargets },
     })
     // 育ちきっていた星（累計3000以上）も、累計に合った途中の段階から続く
     expect(loadGame(storageWith('{"stage":5,"totalSparkles":3000}'))).toMatchObject({ stage: 5, totalSparkles: 3000 })
   })
 
-  it('v0.5のセーブデータを引き継ぎ、買ったレベルはそのまま、新しいアイテムはLv 0から始まる', () => {
+  it('v0.5のセーブデータを引き継ぎ、買ったレベルはスキルになり、なくなった商品のぶんは返ってくる', () => {
     const v05 = {
       sparkles: 123_456,
       totalSparkles: 300_000_000,
@@ -189,24 +198,55 @@ describe('セーブ／ロード', () => {
     expect(state).toEqual({
       ...v05,
       stage: 17,
-      shop: { ...createInitialState().shop, ...shop },
+      // 流れ星のしずく 2,842,000 と、つばさのお守り 3,864,000
+      sparkles: 123_456 + 2_842_000 + 3_864_000,
+      carriedPieces: 0,
+      carriedSparkles: 0,
+      skills: { speed: 5, carry: 0, fieldPieces: 0, range: 5, bag: 5, starCall: 5, compass: 5, offlineBoost: 5 },
+      items: createInitialState().items,
       autoBuyTargets: { ...createInitialState().autoBuyTargets, ...autoBuyTargets },
     })
+    // 保存し直したあとに開いても、もう一度は返さない
+    const storage = storageWith()
+    saveGame(state, storage)
+    expect(loadGame(storage)).toEqual(state)
+  })
+
+  it('v0.6のLv 6〜10はLv 5になって、差額が返る。返すかけらで累計は増えない', () => {
+    const load = (data) => loadGame(storageWith(JSON.stringify({ version: 1, ...data })))
+    const v06 = { sparkles: 7, totalSparkles: 1_000_000_000, shop: { speed: 7, crown: 1, autoBoost: 0 } }
+    expect(load(v06)).toMatchObject({
+      sparkles: 7 + 1_500_000 + 5_000_000 + 1_200,
+      totalSparkles: 1_000_000_000,
+      stage: 20,
+      skills: { speed: 5, carry: 0 },
+    })
+    expect(load({ ...v06, totalSparkles: 1000 })).toMatchObject({ sparkles: 1000, totalSparkles: 1000 })
+    expect(load({ sparkles: 7, totalSparkles: 100, shop: { crown: -1, pull: 'x' } }).sparkles).toBe(7)
   })
 
   it('加護までの進み具合と、おやすみ中の量は、買ったレベルに合った上限に収める', () => {
     const load = (data) => loadGame(storageWith(JSON.stringify(data)))
     expect(load({ blessingPieces: 5000 }).blessingPieces).toBe(99)
     // 1秒に0.2、最大12時間ぶん
-    expect(load({ offlineSparkles: 1e9, shop: { offlineBoost: 5 } }).offlineSparkles).toBe(8640)
+    expect(load({ offlineSparkles: 1e9, skills: { offlineBoost: 5 } }).offlineSparkles).toBe(8640)
   })
 
-  it('ショップの値が壊れていても安全な値に直す', () => {
-    const raw = JSON.stringify({ totalPieces: 'x', shop: { speed: 99, range: -1, bag: '3', unknown: 2 } })
-    expect(loadGame(storageWith(raw))).toEqual({
+  it('スキル、アイテム、袋の値が壊れていても安全な値に直す', () => {
+    const load = (data) => loadGame(storageWith(JSON.stringify(data)))
+    expect(
+      load({
+        totalPieces: 'x',
+        skills: { speed: 99, range: -1, bag: '3', unknown: 2 },
+        items: { magnet: 9999, warp: 77, basket: true, unknown: 1 },
+      }),
+    ).toEqual({
       ...createInitialState(),
-      shop: { ...createInitialState().shop, speed: 10 },
+      skills: { ...createInitialState().skills, speed: 5 },
+      items: { ...createInitialState().items, magnet: 300, warp: 5 },
     })
+    expect(load({ skills: {}, carriedPieces: 500, carriedSparkles: 500 })).toMatchObject({ carriedPieces: 30, carriedSparkles: 500 })
+    expect(load({ skills: {}, carriedPieces: 5 })).toMatchObject({ carriedPieces: 0, carriedSparkles: 0 })
   })
 
   it('離れるときは保存時刻だけを書き換える', () => {

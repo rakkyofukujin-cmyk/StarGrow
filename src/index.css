@@ -120,7 +120,7 @@ button:focus-visible {
   border-radius: 16px;
   overflow: hidden;
   background: #11153f;
-  cursor: pointer;
+  cursor: grab;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -146,7 +146,7 @@ button:focus-visible {
 .field-hint,
 .field-message {
   position: absolute;
-  bottom: 16px;
+  bottom: 68px;
   left: 50%;
   width: max-content;
   max-width: calc(100% - 32px);
@@ -201,6 +201,107 @@ button:focus-visible {
   inset: 26px;
   border-radius: 50%;
   background: rgb(255 255 255 / 65%);
+}
+
+.carry {
+  position: absolute;
+  top: 62px;
+  left: 10px;
+  max-width: min(45%, 200px);
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+.carry.full {
+  border-color: var(--gold);
+}
+
+.carry strong {
+  font-size: 1.125rem;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.carry-note:empty {
+  display: none;
+}
+
+.shop-direction {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-direction i {
+  display: inline-block;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.effect-time {
+  color: #9fe8ff;
+}
+
+/* ショップの近くや、ワープの星を持っているときに出るボタン */
+.field-actions {
+  position: absolute;
+  inset: auto 10px 12px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.field-actions button {
+  pointer-events: auto;
+}
+
+.shop-button {
+  border-color: var(--gold);
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.field-actions kbd {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+@media (pointer: coarse) {
+  .field-actions kbd {
+    display: none;
+  }
+}
+
+.delivery {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 20px;
+  border: 1px solid var(--gold);
+  border-radius: 16px;
+  background: var(--panel);
+  font-size: 0.875rem;
+  text-align: center;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: message 1600ms ease-out both;
+}
+
+.delivery strong {
+  display: block;
+  font-size: 1.5rem;
+  color: var(--gold);
 }
 
 /* かけらを拾ったときの演出 */
@@ -573,7 +674,7 @@ button:focus-visible {
   cursor: pointer;
 }
 
-/* ショップ */
+/* ショップとスキル */
 .shop header strong {
   color: var(--gold);
   font-variant-numeric: tabular-nums;

@@ -4,12 +4,15 @@ import {
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
-  CapsuleGeometry,
   CircleGeometry,
   Color,
+  BoxGeometry,
   ConeGeometry,
+  CylinderGeometry,
   DirectionalLight,
+  DoubleSide,
   ExtrudeGeometry,
+  Fog,
   Group,
   LineBasicMaterial,
   LineSegments,
@@ -20,27 +23,28 @@ import {
   PerspectiveCamera,
   Points,
   PointsMaterial,
-  Raycaster,
   RingGeometry,
   Scene,
   Shape,
-  SphereGeometry,
   Sprite,
   SpriteMaterial,
   TorusGeometry,
-  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three'
-import { FIELD } from '../game/balance.js'
-import { clampToField } from '../game/world.js'
+import { FIELD, SHOP } from '../game/balance.js'
 import { DUST_MAX, STAGE_LOOKS } from './stageLooks.js'
 
-// 主人公から見たカメラと注視点の位置。向きは固定なので、画面の上がいつもフィールドの奥になる
-const CAMERA_OFFSET = new Vector3(0, 5.6, 8.5)
-const LOOK_OFFSET = new Vector3(0, 1.4, -4)
-// 育てている星は、月のようにいつも空の同じ方角に見える
-const SKY_STAR_OFFSET = new Vector3(0, 6.2, -34)
+// 主人公の目の高さ
+const EYE_HEIGHT = 1.5
+// 何もしていないときは、足元のかけらも見えるように少しだけ下を向く
+const PITCH_OFFSET = -0.12
+// 育てている星は、月のようにいつも空の同じ方角（はじめに向いている奥）に見える
+const SKY_STAR_OFFSET = new Vector3(0, 9, -34)
+const NIGHT = '#11153f'
+// 夜のもやで見えなくなり始める距離と、見えなくなる距離。星のランタンを使うと、もやが晴れる
+const FOG = { dark: [5, 26], bright: [40, 90] }
+const LIGHT = { dark: 1.5, bright: 3.2 }
 
 const PIECE_HEIGHT = 0.7
 
@@ -155,29 +159,76 @@ function createGround() {
   return ground
 }
 
-// マントを着た小さな主人公。+z が正面
-function createPlayer() {
-  const player = new Group()
-  const cloth = new MeshLambertMaterial({ color: '#ff9fb8' })
-  const skin = new MeshLambertMaterial({ color: '#ffe3cf' })
-  const dark = new MeshBasicMaterial({ color: '#2a2350' })
+function signTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 80
+  const context = canvas.getContext('2d')
+  context.fillStyle = '#fff3c4'
+  context.beginPath()
+  context.roundRect(4, 4, 248, 72, 20)
+  context.fill()
+  context.fillStyle = '#2a2350'
+  context.font = "700 44px 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', sans-serif"
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  context.fillText('ショップ', 128, 43)
+  return new CanvasTexture(canvas)
+}
+
+// 納品と買い物をするショップ。遠くからでもわかるように、看板と光の柱を立て、納品できる範囲を輪で示す
+function createShop(signMap, glowMap) {
+  const shop = new Group()
+  const wood = new MeshLambertMaterial({ color: '#a8703f', emissive: '#3a2210' })
   const add = (geometry, material, x, y, z) => {
     const mesh = new Mesh(geometry, material)
     mesh.position.set(x, y, z)
-    player.add(mesh)
+    shop.add(mesh)
     return mesh
   }
-  add(new ConeGeometry(0.46, 0.95, 16), cloth, 0, 0.62, 0)
-  add(new SphereGeometry(0.34, 20, 16), skin, 0, 1.2, 0)
-  const hat = add(new ConeGeometry(0.37, 0.6, 16), cloth, 0, 1.6, -0.04)
-  hat.rotation.x = -0.18
-  add(new SphereGeometry(0.1, 10, 8), new MeshBasicMaterial({ color: '#ffe08a' }), 0, 1.91, -0.1)
-  const eye = new SphereGeometry(0.045, 8, 6)
-  add(eye, dark, -0.12, 1.2, 0.31)
-  add(eye, dark, 0.12, 1.2, 0.31)
-  const foot = new CapsuleGeometry(0.09, 0.12, 4, 8)
-  const feet = [add(foot, dark, -0.16, 0.12, 0), add(foot, dark, 0.16, 0.12, 0)]
-  return { group: player, feet }
+  add(new BoxGeometry(1.9, 0.85, 0.8), wood, 0, 0.42, 0.2)
+  add(new BoxGeometry(2.1, 0.1, 1), new MeshLambertMaterial({ color: '#e0b070', emissive: '#4a3010' }), 0, 0.9, 0.2)
+  const post = new CylinderGeometry(0.06, 0.06, 2.2, 8)
+  for (const [x, z] of [[-0.9, -0.5], [0.9, -0.5], [-0.9, 0.55], [0.9, 0.55]]) add(post, wood, x, 1.1, z)
+  const roof = add(
+    new ConeGeometry(1.75, 0.8, 4),
+    new MeshLambertMaterial({ color: '#ff9fb8', emissive: '#6b2a48' }),
+    0,
+    2.55,
+    0,
+  )
+  roof.rotation.y = Math.PI / 4
+  const sign = new Sprite(new SpriteMaterial({ map: signMap, fog: false }))
+  // 光の柱に透けて読めなくならないよう、柱よりあとに描く
+  sign.renderOrder = 1
+  sign.position.y = 3.6
+  sign.scale.set(2.4, 0.75, 1)
+  const light = new Sprite(
+    new SpriteMaterial({ map: glowMap, color: '#ffcf66', blending: AdditiveBlending, depthWrite: false, fog: false }),
+  )
+  light.position.y = 1.7
+  light.scale.setScalar(5)
+  const beam = add(
+    new CylinderGeometry(0.3, 0.6, 21, 20, 1, true),
+    new MeshBasicMaterial({
+      color: '#ffe08a',
+      transparent: true,
+      opacity: 0.2,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide,
+      fog: false,
+    }),
+    0,
+    13.5,
+    0,
+  )
+  const area = flatRing(SHOP.reach - 0.12, SHOP.reach, '#ffe08a', 0.7)
+  shop.add(sign, light, beam, area)
+  shop.position.set(SHOP.x, 0, SHOP.z)
+  // フィールドの中央を向く
+  shop.rotation.y = Math.atan2(-SHOP.x, -SHOP.z)
+  return shop
 }
 
 // 銀河のように、星のまわりを平たく取り巻く光の粒
@@ -265,10 +316,13 @@ export function createScene(holder) {
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const scene = new Scene()
-  scene.background = new Color('#11153f')
-  const camera = new PerspectiveCamera(55, 1, 0.1, 120)
-  const cameraTarget = new Vector3()
-  scene.add(new AmbientLight('#a9b4ff', 1.7))
+  scene.background = new Color(NIGHT)
+  scene.fog = new Fog(NIGHT, ...FOG.dark)
+  const camera = new PerspectiveCamera(60, 1, 0.1, 120)
+  // 先に左右、次に上下の向きを変える（頭の動きと同じ順）
+  camera.rotation.order = 'YXZ'
+  const ambient = new AmbientLight('#a9b4ff', LIGHT.dark)
+  scene.add(ambient)
   const moonlight = new DirectionalLight('#fff1cf', 2)
   moonlight.position.set(-4, 9, 6)
   scene.add(moonlight, createGround())
@@ -276,10 +330,16 @@ export function createScene(holder) {
   const skyDots = createSkyDots()
   const glowMap = glowTexture()
   const skyStar = createSkyStar(glowMap)
-  const { group: player, feet } = createPlayer()
+  // 空にあるものは、もやで隠れない
+  for (const root of [skyDots, skyStar.group]) {
+    root.traverse(({ material }) => {
+      if (material) material.fog = false
+    })
+  }
+  const signMap = signTexture()
+  // 足元の、かけらを拾える範囲
   const rangeRing = flatRing(0.96, 1, '#ffe08a', 0.55)
-  const marker = flatRing(0.28, 0.4, '#ffffff', 0.85)
-  scene.add(skyDots, skyStar.group, player, rangeRing, marker)
+  scene.add(skyDots, skyStar.group, createShop(signMap, glowMap), rangeRing)
 
   const pieceGeometry = starGeometry(0.34)
   const pieceMaterial = new MeshLambertMaterial({ color: '#ffdc73', emissive: '#a8781c' })
@@ -289,11 +349,21 @@ export function createScene(holder) {
     blending: AdditiveBlending,
     depthWrite: false,
   })
+  // ひかりのコンパスを使っている間だけ見える、かけらの場所の光の柱
+  const pillarGeometry = new CylinderGeometry(0.04, 0.04, 7, 8, 1, true).translate(0, 3.5, 0)
+  const pillarMaterial = new MeshBasicMaterial({
+    color: '#9fe8ff',
+    transparent: true,
+    opacity: 0.6,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  })
   const createPiece = () => {
     const piece = new Group()
     const glow = new Sprite(pieceGlow)
     glow.scale.setScalar(1.5)
-    piece.add(new Mesh(pieceGeometry, pieceMaterial), glow)
+    piece.add(new Mesh(pieceGeometry, pieceMaterial), glow, new Mesh(pillarGeometry, pillarMaterial))
     scene.add(piece)
     return piece
   }
@@ -318,41 +388,31 @@ export function createScene(holder) {
   const observer = new ResizeObserver(resize)
   observer.observe(holder)
 
-  const raycaster = new Raycaster()
-
   return {
-    render(world, { stage, range, helping, now, elapsed }) {
+    render(world, { stage, range, helping, glowing, bright, now }) {
       const time = reducedMotion.matches ? 0 : now
-      const { x, z, heading, moving } = world.player
+      const { x, z, yaw, pitch, moving } = world.player
+      ;[scene.fog.near, scene.fog.far] = bright ? FOG.bright : FOG.dark
+      ambient.intensity = bright ? LIGHT.bright : LIGHT.dark
 
-      player.position.set(x, moving ? Math.abs(Math.sin(time * 11)) * 0.08 : 0, z)
-      // 近いほうの向きへ、なめらかに振り向く
-      const turn = Math.atan2(Math.sin(heading - player.rotation.y), Math.cos(heading - player.rotation.y))
-      player.rotation.y += turn * Math.min(1, elapsed * 14)
-      feet.forEach((foot, i) => {
-        foot.position.z = moving ? Math.sin(time * 11 + i * Math.PI) * 0.16 : 0
-      })
       rangeRing.position.set(x, rangeRing.position.y, z)
       rangeRing.scale.setScalar(range)
 
-      marker.visible = world.target !== null
-      if (world.target) marker.position.set(world.target.x, marker.position.y, world.target.z)
-
-      // ショップでかけらの数が増えたら、描くものも増やす
+      // スキルでかけらの数が増えたら、描くものも増やす
       while (pieces.length < world.pieces.length) pieces.push(createPiece())
       world.pieces.forEach((piece, i) => {
         const mesh = pieces[i]
         mesh.visible = piece.hiddenSec === 0
         mesh.position.set(piece.x, PIECE_HEIGHT + Math.sin(time * 2 + i) * 0.12, piece.z)
-        mesh.children[0].rotation.y = Math.sin(time * 1.2 + i) * 0.8
+        mesh.children[0].rotation.y = Math.sin(time * 1.2 + i) * 0.8 - yaw
+        mesh.children[2].visible = glowing
       })
 
       helper.visible = helping
       helper.position.set(world.helper.x, 1 + Math.sin(time * 3) * 0.12, world.helper.z)
 
-      camera.position.set(x, 0, z).add(CAMERA_OFFSET)
-      cameraTarget.set(x, 0, z).add(LOOK_OFFSET)
-      camera.lookAt(cameraTarget)
+      camera.position.set(x, EYE_HEIGHT + (moving ? Math.sin(time * 11) * 0.025 : 0), z)
+      camera.rotation.set(pitch + PITCH_OFFSET, -yaw, 0)
       skyDots.position.set(x, 0, z)
       skyStar.group.position.set(x, 0, z).add(SKY_STAR_OFFSET)
       skyStar.update(stage, Math.sin(time * 0.8))
@@ -360,22 +420,15 @@ export function createScene(holder) {
       renderer.render(scene, camera)
     },
 
-    // 画面上の点が指す地面の場所。空を指したときは、その方向のいちばん奥
-    pickGround(clientX, clientY) {
-      const rect = holder.getBoundingClientRect()
-      raycaster.setFromCamera(
-        new Vector2(((clientX - rect.left) / rect.width) * 2 - 1, 1 - ((clientY - rect.top) / rect.height) * 2),
-        camera,
-      )
-      const { origin, direction } = raycaster.ray
-      const distance = direction.y < 0 ? Math.min(100, -origin.y / direction.y) : 100
-      return clampToField({ x: origin.x + direction.x * distance, z: origin.z + direction.z * distance })
-    },
-
-    // かけらのあった場所を、画面上の位置（holderの左上からのpx）に直す
+    // かけらのあった場所を、画面上の位置（holderの左上からのpx）に直す。
+    // 足元やうしろなど画面の外にあるときは、いちばん近い画面の端（うしろは下の端）にする
     project(place) {
-      const point = new Vector3(place.x, PIECE_HEIGHT, place.z).project(camera)
-      return { x: ((point.x + 1) / 2) * holder.clientWidth, y: ((1 - point.y) / 2) * holder.clientHeight }
+      const point = camera.worldToLocal(new Vector3(place.x, PIECE_HEIGHT, place.z))
+      const behind = point.z > -0.1
+      point.applyMatrix4(camera.projectionMatrix)
+      const inside = (value) => Math.min(0.85, Math.max(-0.85, value))
+      const [x, y] = [inside(behind ? -point.x : point.x), behind ? -0.7 : Math.max(-0.7, inside(point.y))]
+      return { x: ((x + 1) / 2) * holder.clientWidth, y: ((1 - y) / 2) * holder.clientHeight }
     },
 
     dispose() {
@@ -385,6 +438,7 @@ export function createScene(holder) {
         object.material?.dispose()
       })
       glowMap.dispose()
+      signMap.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     },

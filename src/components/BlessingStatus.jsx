@@ -1,4 +1,5 @@
-import { blessingBonusPieces, blessingInterval, gainPerPiece, piecesUntilBlessing } from '../game/game.js'
+import { BLESSING } from '../game/balance.js'
+import { blessingInterval, gainPerPiece, piecesUntilBlessing } from '../game/game.js'
 
 export default function BlessingStatus({ game }) {
   const remaining = piecesUntilBlessing(game)
@@ -21,7 +22,7 @@ export default function BlessingStatus({ game }) {
         <div style={{ width: `${percent}%` }} />
       </div>
       <p data-testid="blessing-remaining">
-        あと {remaining} 個拾うと +{(gainPerPiece(game) * blessingBonusPieces(game)).toLocaleString('ja-JP')} かけら
+        あと {remaining} 個拾うと +{(gainPerPiece(game) * BLESSING.bonusPieces).toLocaleString('ja-JP')} かけら
       </p>
     </section>
   )

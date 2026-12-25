@@ -1,5 +1,5 @@
 import { AUTO_COLLECT } from '../game/balance.js'
-import { autoCollectPerSecond, canBuyAutoCollect } from '../game/game.js'
+import { canBuyAutoCollect } from '../game/game.js'
 
 export default function AutoCollect({ game, onBuy, onToggle }) {
   const { autoCollectOwned: owned, autoCollectOn: on } = game
@@ -16,7 +16,7 @@ export default function AutoCollect({ game, onBuy, onToggle }) {
         )}
       </div>
       <p>
-        放っておいても 1秒に ほしのかけら {autoCollectPerSecond(game).toLocaleString('ja-JP')}個（
+        放っておいても 1秒に ほしのかけら {AUTO_COLLECT.perSecond}個（
         <span data-testid="auto-collect-status">{status}</span>）
       </p>
       <button type="button" className="buy-button" disabled={!canBuyAutoCollect(game)} onClick={onBuy}>
