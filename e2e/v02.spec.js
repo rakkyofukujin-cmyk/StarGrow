@@ -19,17 +19,25 @@ const autoSwitch = (page) => page.getByRole('switch', { name: '自動収集' })
 // 乱数を固定する。0なら20秒後に「小さな流れ星」、0.7なら48秒後に「大きな」、0.95なら58秒後に「金の」が流れる
 const fixRandom = (page, value) => page.evaluate((random) => (Math.random = () => random), value)
 
-// 流れ星が出るまで時計を進める。画面側がタイマーを登録する前に時計が進んでしまっても
-// 取り逃さないよう、予定の直前まで進めたあとは1秒ずつ確かめる
+// 止めた時計を進める間、流れ星の流れる動き（CSS）も止める。page.clock はCSSの動きを止めないので、
+// 3Dの描画が遅い環境では、ゲーム内の0.7秒を進める間に実際の3秒が過ぎ、星だけが流れ去ってしまう
+async function holdFlight(page, action) {
+  await shootingStar(page).evaluate((element) => element.getAnimations().forEach((flight) => flight.pause()))
+  await action()
+  await shootingStar(page).evaluate((element) => element.getAnimations().forEach((flight) => flight.play()))
+}
+
+// 流れ星が出るまで時計を進める。先に時計を止めておき、遅い環境でも、出たあとに時計が勝手に進んで
+// 飛び去らないようにする。流れる動き（CSS）は止まらない
 async function waitForShootingStar(page, delay) {
   // 3Dの描画を1コマずつ進めると時間がかかるので、待つだけの間は早送りする
-  await page.clock.fastForward(delay - 1000)
+  const skip = Math.max(delay - 2000, 1000)
+  await page.clock.pauseAt(await page.evaluate((ms) => Date.now() + ms, skip))
+  // 画面側がタイマーを登録する前に時計が進んでしまっても取り逃さないよう、あとは1秒ずつ確かめる
   await expect(async () => {
     await page.clock.fastForward(1000)
     await expect(shootingStar(page)).toBeAttached({ timeout: 100 })
   }).toPass({ intervals: [0], timeout: 20_000 })
-  // 確かめている間に飛び去らないよう、時計を止める。流れる動き（CSS）は止まらない
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
 }
 
 // 流れている星の、今いる場所を実際のマウスや指で押す
@@ -246,11 +254,13 @@ test('演出が重なっても、大きな回数でも、横にはみ出さな�
     autoCollectOn: false,
   })
   await waitForShootingStar(page, 40_000)
-  await walkFor(page, 'right', 700, hasTouch)
-  await expect(page.getByTestId('celebration')).toBeAttached()
-  await expect(page.getByTestId('blessing')).toBeAttached()
-  await page.waitForTimeout(700)
-  await page.screenshot({ path: testInfo.outputPath('effects.png') })
+  await holdFlight(page, async () => {
+    await walkFor(page, 'right', 700, hasTouch)
+    await expect(page.getByTestId('celebration')).toBeAttached()
+    await expect(page.getByTestId('blessing')).toBeAttached()
+    await page.waitForTimeout(700)
+    await page.screenshot({ path: testInfo.outputPath('effects.png') })
+  })
   await catchStar(page, hasTouch)
   await expect(page.getByTestId('catch-pop')).toBeVisible()
   await expectNoOverflow(page, '.header > *, .panel, .panel *, .celebration p, .blessing, .catch-pop')
