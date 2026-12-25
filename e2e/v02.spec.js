@@ -1,18 +1,20 @@
 import { expect, test } from '@playwright/test'
+import {
+  ONE_PIECE,
+  collectOne,
+  expectNoOverflow,
+  placePieces,
+  lightHandButton,
+  passSeconds,
+  sparkles,
+  startFrom,
+  walkFor,
+  watchErrors,
+} from './helpers.js'
 
-const SAVE_KEY = 'stargrow.save'
-
-const star = (page) => page.getByRole('button', { name: '星をタップ' })
-const sparkles = (page) => page.getByTestId('sparkles')
 const shootingStar = (page) => page.getByTestId('shooting-star')
 const autoPanel = (page) => page.getByRole('region', { name: 'ちいさな流れ星' })
 const autoSwitch = (page) => page.getByRole('switch', { name: '自動収集' })
-
-async function startFrom(page, save) {
-  await page.goto('/')
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(save)])
-  await page.reload()
-}
 
 // 乱数を固定する。0なら20秒後に「小さな流れ星」、0.7なら48秒後に「大きな」、0.95なら58秒後に「金の」が流れる
 const fixRandom = (page, value) => page.evaluate((random) => (Math.random = () => random), value)
@@ -20,11 +22,14 @@ const fixRandom = (page, value) => page.evaluate((random) => (Math.random = () =
 // 流れ星が出るまで時計を進める。画面側がタイマーを登録する前に時計が進んでしまっても
 // 取り逃さないよう、予定の直前まで進めたあとは1秒ずつ確かめる
 async function waitForShootingStar(page, delay) {
-  await page.clock.runFor(delay - 1000)
+  // 3Dの描画を1コマずつ進めると時間がかかるので、待つだけの間は早送りする
+  await page.clock.fastForward(delay - 1000)
   await expect(async () => {
-    await page.clock.runFor(1000)
+    await page.clock.fastForward(1000)
     await expect(shootingStar(page)).toBeAttached({ timeout: 100 })
   }).toPass({ intervals: [0], timeout: 20_000 })
+  // 確かめている間に飛び去らないよう、時計を止める。流れる動き（CSS）は止まらない
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
 }
 
 // 流れている星の、今いる場所を実際のマウスや指で押す
@@ -41,15 +46,7 @@ async function catchStar(page, hasTouch) {
   else await page.mouse.click(x, y)
 }
 
-let errors
-test.beforeEach(({ page }) => {
-  errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
-})
-test.afterEach(() => {
-  expect(errors).toEqual([])
-})
+watchErrors(test)
 
 for (const [random, id, name, bonus] of [
   [0, 'small', '小さな流れ星', 20],
@@ -143,24 +140,26 @@ test('流れ星はキーボードでもつかまえられる', async ({ page }) 
   await expect(sparkles(page)).toHaveText('20')
 })
 
-test('図鑑はEscキーでも閉じられる', async ({ page }) => {
+test('図鑑はEscキーでも閉じられ、続けて遊べる', async ({ page, hasTouch }) => {
+  await placePieces(page, ONE_PIECE)
   await page.goto('/')
   await page.getByRole('button', { name: '図鑑' }).click()
   await expect(page.getByRole('dialog', { name: '流れ星の図鑑' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await star(page).click()
+  await collectOne(page, hasTouch)
   await expect(sparkles(page)).toHaveText('1')
 })
 
-test('ちいさな流れ星を解放すると自動で集まり、オフで止まり、再読み込みでも状態が残る', async ({ page }) => {
+test('ちいさな流れ星を解放すると自動で集まり、オフで止まり、再読み込みでも状態が残る', async ({ page, hasTouch }) => {
   await page.clock.install()
+  await placePieces(page, ONE_PIECE)
   await startFrom(page, { sparkles: 499, totalSparkles: 499, stage: 3, lightHandLevel: 0 })
   const buy = autoPanel(page).getByRole('button')
   await expect(buy).toBeDisabled()
   await expect(page.getByTestId('auto-collect-status')).toHaveText('未解放')
   await expect(autoSwitch(page)).toHaveCount(0)
-  await star(page).click()
+  await collectOne(page, hasTouch)
   // 時計を止めて、時間の進みをテストだけで決める
   await page.clock.pauseAt(Date.now() + 60_000)
   await buy.click()
@@ -168,27 +167,27 @@ test('ちいさな流れ星を解放すると自動で集まり、オフで止�
   await expect(buy).toHaveText('解放ずみ')
   await expect(page.getByTestId('auto-collect-status')).toHaveText('集めています')
 
-  await page.clock.runFor(10_000)
+  await passSeconds(page, 10)
   await expect(sparkles(page)).toHaveText('10')
 
   await autoSwitch(page).click()
   await expect(autoSwitch(page)).toHaveAttribute('aria-checked', 'false')
   await expect(page.getByTestId('auto-collect-status')).toHaveText('お休み中')
-  await page.clock.runFor(10_000)
+  await passSeconds(page, 10)
   await expect(sparkles(page)).toHaveText('10')
 
   await page.reload()
   await expect(autoSwitch(page)).toHaveAttribute('aria-checked', 'false')
-  await page.clock.runFor(10_000)
+  await passSeconds(page, 10)
   await expect(sparkles(page)).toHaveText('10')
 
   await autoSwitch(page).click()
-  await page.clock.runFor(5000)
+  await passSeconds(page, 5)
   await expect(sparkles(page)).toHaveText('15')
   await page.reload()
   await expect(autoSwitch(page)).toHaveAttribute('aria-checked', 'true')
   await expect(sparkles(page)).toHaveText('15')
-  await page.clock.runFor(5000)
+  await passSeconds(page, 5)
   await expect(sparkles(page)).toHaveText('20')
 })
 
@@ -201,78 +200,65 @@ test('自動収集が動く古いタブが、別のタブで進んだ内容を�
   await startFrom(page, { sparkles: 100, totalSparkles: 1000, stage: 4, autoCollectOwned: true, autoCollectOn: true })
   const other = await context.newPage()
   await other.goto('/')
-  await other.getByRole('region', { name: 'ひかりの手' }).getByRole('button').click()
+  await lightHandButton(other).click()
   await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 1')
   const before = Number(await sparkles(page).textContent())
   await expect.poll(async () => Number(await sparkles(page).textContent())).toBeGreaterThan(before)
   await expect(other.getByTestId('light-hand-level')).toHaveText('Lv 1')
 })
 
-test('100タップで星座の加護のボーナスと演出が出て、累計タップ数が復元される', async ({ page }) => {
-  await page.goto('/')
-  await expect(page.getByTestId('blessing-remaining')).toHaveText('あと 100 タップで +10 きらめき')
-  for (let i = 0; i < 99; i += 1) await star(page).click()
-  await expect(sparkles(page)).toHaveText('99')
+test('100個目を拾うと星座の加護のボーナスと演出が出て、累計の個数が復元される', async ({ page, hasTouch }) => {
+  await placePieces(page, ONE_PIECE)
+  await startFrom(page, { sparkles: 99, totalSparkles: 99, stage: 2, totalPieces: 98 })
+  await expect(page.getByTestId('blessing-remaining')).toHaveText('あと 2 個拾うと +10 かけら')
+  await collectOne(page, hasTouch)
+  await expect(sparkles(page)).toHaveText('100')
   await expect(page.getByTestId('blessing')).toHaveCount(0)
   await page.reload()
-  await expect(page.getByTestId('blessing-remaining')).toContainText('あと 1 タップ')
+  await expect(page.getByTestId('blessing-remaining')).toContainText('あと 1 個')
 
-  await star(page).click()
+  await collectOne(page, hasTouch)
   await expect(page.getByTestId('blessing')).toHaveText('星座の加護+10')
   await expect(page.getByTestId('gain-pop')).toHaveText('+1')
-  await expect(sparkles(page)).toHaveText('110')
-  await expect(page.getByTestId('total-taps')).toHaveText('累計 100 タップ')
+  await expect(sparkles(page)).toHaveText('111')
+  await expect(page.getByTestId('total-pieces')).toHaveText('累計 100 個')
   await expect(page.getByTestId('blessing')).toHaveCount(0)
 
   await page.reload()
-  await expect(sparkles(page)).toHaveText('110')
-  await expect(page.getByTestId('total-taps')).toHaveText('累計 100 タップ')
-  await star(page).click()
   await expect(sparkles(page)).toHaveText('111')
+  await expect(page.getByTestId('total-pieces')).toHaveText('累計 100 個')
+  await collectOne(page, hasTouch)
+  await expect(sparkles(page)).toHaveText('112')
 })
 
 test('演出が重なっても、大きな回数でも、横にはみ出さない', async ({ page, hasTouch }, testInfo) => {
   await page.clock.install()
-  await page.addInitScript(() => (Math.random = () => 0.95))
+  // かけらをひとつ右に置き、残りの乱数は0.5なので、40秒後に小さな流れ星が流れる
+  await placePieces(page, ONE_PIECE)
   await startFrom(page, {
     sparkles: 2999,
     totalSparkles: 2999,
     stage: 4,
     lightHandLevel: 3,
-    totalTaps: 9999999,
+    totalPieces: 9999999,
     shootingStars: { small: 1234567, large: 12, gold: 0 },
     autoCollectOwned: true,
     autoCollectOn: false,
   })
-  const expectNoOverflow = async (selector) => {
-    const { left, right, documentWidth } = await page.evaluate((target) => {
-      const boxes = [...document.querySelectorAll(target)].map((el) => el.getBoundingClientRect())
-      return {
-        left: Math.min(...boxes.map((box) => box.left)),
-        right: Math.max(...boxes.map((box) => box.right)),
-        documentWidth: document.documentElement.scrollWidth,
-      }
-    }, selector)
-    const { width } = page.viewportSize()
-    expect(left).toBeGreaterThanOrEqual(0)
-    expect(right).toBeLessThanOrEqual(width)
-    expect(documentWidth).toBeLessThanOrEqual(width)
-  }
-
-  await waitForShootingStar(page, 58_000)
-  await star(page).dispatchEvent('click')
+  await waitForShootingStar(page, 40_000)
+  await walkFor(page, 'right', 700, hasTouch)
   await expect(page.getByTestId('celebration')).toBeAttached()
   await expect(page.getByTestId('blessing')).toBeAttached()
   await page.waitForTimeout(700)
   await page.screenshot({ path: testInfo.outputPath('effects.png') })
   await catchStar(page, hasTouch)
   await expect(page.getByTestId('catch-pop')).toBeVisible()
-  await expectNoOverflow('.header > *, .panel, .panel *, .celebration p, .blessing, .catch-pop')
+  await expectNoOverflow(page, '.header > *, .panel, .panel *, .celebration p, .blessing, .catch-pop')
   await page.waitForTimeout(400)
   await page.screenshot({ path: testInfo.outputPath('catch.png'), fullPage: true })
 
   await page.getByRole('button', { name: '図鑑' }).click()
-  await expectNoOverflow('.book, .book *')
+  await expectNoOverflow(page, '.book, .book *')
   await expect(page.getByRole('button', { name: 'とじる' })).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: testInfo.outputPath('book.png') })
 })

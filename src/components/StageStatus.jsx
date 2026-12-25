@@ -24,7 +24,7 @@ export default function StageStatus({ game }) {
       </div>
       <p data-testid="stage-remaining">
         {progress
-          ? `次の段階まで あと ${progress.remaining.toLocaleString('ja-JP')} きらめき`
+          ? `次の段階まで あと ${progress.remaining.toLocaleString('ja-JP')} かけら`
           : 'いちばん輝く星に育ちました'}
       </p>
     </section>

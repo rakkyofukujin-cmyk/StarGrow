@@ -16,11 +16,11 @@ export default function AutoCollect({ game, onBuy, onToggle }) {
         )}
       </div>
       <p>
-        放っておいても 1秒に {AUTO_COLLECT.perSecond} きらめき（
+        放っておいても 1秒に ほしのかけら {AUTO_COLLECT.perSecond}個（
         <span data-testid="auto-collect-status">{status}</span>）
       </p>
       <button type="button" className="buy-button" disabled={!canBuyAutoCollect(game)} onClick={onBuy}>
-        {owned ? '解放ずみ' : `${AUTO_COLLECT.cost.toLocaleString('ja-JP')} きらめきで解放する`}
+        {owned ? '解放ずみ' : `${AUTO_COLLECT.cost.toLocaleString('ja-JP')} かけらで解放する`}
       </button>
     </section>
   )

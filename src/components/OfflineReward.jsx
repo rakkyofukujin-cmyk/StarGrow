@@ -10,9 +10,9 @@ export default function OfflineReward({ sparkles, onClaim }) {
     <dialog ref={dialog} className="book offline" aria-labelledby="offline-title" onClose={onClaim}>
       <h2 id="offline-title">おかえりなさい</h2>
       <p data-testid="offline-message">
-        おやすみ中に
-        <strong>{sparkles.toLocaleString('ja-JP')}きらめき</strong>
-        が貯まりました
+        おやすみ中に ほしのかけらが
+        <strong>{sparkles.toLocaleString('ja-JP')}個</strong>
+        貯まりました
       </p>
       <p className="note">最大 {OFFLINE.maxMs / 3_600_000} 時間ぶんまで貯まります</p>
       <button type="button" className="buy-button" onClick={() => dialog.current.close()}>

@@ -5,12 +5,13 @@ import Blessing from './components/Blessing.jsx'
 import BlessingStatus from './components/BlessingStatus.jsx'
 import Book from './components/Book.jsx'
 import Celebration from './components/Celebration.jsx'
+import Field from './components/Field.jsx'
 import LightHand from './components/LightHand.jsx'
 import NightSky from './components/NightSky.jsx'
 import OfflineReward from './components/OfflineReward.jsx'
+import Shop from './components/Shop.jsx'
 import ShootingStars from './components/ShootingStars.jsx'
 import StageStatus from './components/StageStatus.jsx'
-import StarField from './components/StarField.jsx'
 import StarHelper from './components/StarHelper.jsx'
 import { AUTO_BUY } from './game/balance.js'
 import {
@@ -18,12 +19,15 @@ import {
   autoCollect,
   buyAutoCollect,
   buyLightHand,
+  buyShopItem,
   buyStarHelper,
   catchShootingStar,
   claimOffline,
-  gainPerTap,
-  helpTap,
-  tapStar,
+  collectPieces,
+  gainPerPiece,
+  helperCollect,
+  pickupRange,
+  playerSpeed,
   toggleAutoBuy,
   toggleAutoBuyTarget,
   toggleAutoCollect,
@@ -42,20 +46,21 @@ export default function App() {
   const [blessing, showBlessing] = useTemporary(BLESSING_MS)
   const [caught, showCaught] = useTemporary(CATCH_MS)
   const [bookOpen, setBookOpen] = useState(false)
+  const [shopOpen, setShopOpen] = useState(false)
 
-  // きらめきを集める操作。段階が上がったらお祝いし、集めた量と変更前後の状態を返す
+  // ほしのかけらを集める操作。段階が上がったらお祝いし、集めた量と変更前後の状態を返す
   function collect(change) {
     const { before, after } = update(change)
     if (after.stage > before.stage) celebrate(after.stage)
     return { before, after, gain: after.sparkles - before.sparkles }
   }
 
-  // タップ自体の獲得量を返す（数字のポップに使う）。加護のぶんは別に表示する
-  function handleTap() {
-    const { before, after, gain } = collect(tapStar)
-    const tapGain = gainPerTap(before)
-    if (gain > tapGain) showBlessing({ id: after.totalTaps, bonus: gain - tapGain })
-    return tapGain
+  // かけら1個あたりの量を返す（数字のポップに使う）。加護のぶんは別に表示する
+  function handleCollect(count) {
+    const { before, after, gain } = collect((state) => collectPieces(state, count))
+    const perPiece = gainPerPiece(before)
+    if (gain > perPiece * count) showBlessing({ id: after.totalPieces, bonus: gain - perPiece * count })
+    return perPiece
   }
 
   function handleCatch(type, position) {
@@ -78,27 +83,38 @@ export default function App() {
   }, [game.autoBuyOn])
 
   const hasOfflineReward = game.offlineSparkles > 0
+  const dialogOpen = bookOpen || shopOpen || hasOfflineReward
 
   return (
     <div className="app">
       <NightSky />
       <header className="header">
         <h1>ほしのたね</h1>
-        <button type="button" className="book-button" onClick={() => setBookOpen(true)}>
-          図鑑
-        </button>
         <p className="sparkles">
-          <span className="sparkles-label">きらめき</span>
+          <span className="sparkles-label">ほしのかけら</span>
           <strong data-testid="sparkles">{game.sparkles.toLocaleString('ja-JP')}</strong>
         </p>
       </header>
       <main className="main">
-        <StarField
-          stage={game.stage}
-          onTap={handleTap}
-          helping={game.starHelperOn}
-          onHelp={() => collect(helpTap).gain}
-        />
+        <div className="field-area">
+          <Field
+            stage={game.stage}
+            speed={playerSpeed(game)}
+            range={pickupRange(game)}
+            helping={game.starHelperOn}
+            inputDisabled={dialogOpen}
+            onCollect={handleCollect}
+            onHelperCollect={() => collect(helperCollect).gain}
+          />
+          <nav className="field-menu" aria-label="メニュー">
+            <button type="button" className="menu-button" onClick={() => setBookOpen(true)}>
+              図鑑
+            </button>
+            <button type="button" className="menu-button" onClick={() => setShopOpen(true)}>
+              ショップ
+            </button>
+          </nav>
+        </div>
         <div className="panels">
           <StageStatus game={game} />
           <LightHand game={game} onBuy={() => update(buyLightHand)} />
@@ -125,9 +141,16 @@ export default function App() {
           </p>
         )}
       </main>
-      {/* 図鑑やおやすみ進行の表示を見ている間は、気づかずに見逃さないよう流れ星を止める */}
-      {!bookOpen && !hasOfflineReward && <ShootingStars onCatch={handleCatch} />}
+      {/* 図鑑やショップ、おやすみ進行の表示を見ている間は、気づかずに見逃さないよう流れ星を止める */}
+      {!dialogOpen && <ShootingStars onCatch={handleCatch} />}
       {bookOpen && <Book shootingStars={game.shootingStars} onClose={() => setBookOpen(false)} />}
+      {shopOpen && (
+        <Shop
+          game={game}
+          onBuy={(id) => update((state) => buyShopItem(state, id))}
+          onClose={() => setShopOpen(false)}
+        />
+      )}
       {hasOfflineReward && (
         <OfflineReward sparkles={game.offlineSparkles} onClaim={() => collect(claimOffline)} />
       )}

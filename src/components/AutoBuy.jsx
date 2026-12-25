@@ -1,9 +1,11 @@
+import { SHOP_ITEMS } from '../game/balance.js'
 import { autoBuyUnlocked, nextUpgradeCost } from '../game/game.js'
 
 const TARGETS = [
   { id: 'lightHand', name: 'ひかりの手' },
   { id: 'autoCollect', name: 'ちいさな流れ星' },
   { id: 'starHelper', name: '星の手伝い' },
+  ...SHOP_ITEMS,
 ]
 
 function statusText(game) {
@@ -12,7 +14,7 @@ function statusText(game) {
   const selected = TARGETS.filter(({ id }) => game.autoBuyTargets[id])
   if (selected.length === 0) return '買う強化を選んでください'
   const left = selected.some(({ id }) => nextUpgradeCost(game, id) !== null)
-  return left ? 'きらめきが貯まると、選んだ強化を買います' : '選んだ強化はすべて買いました'
+  return left ? 'ほしのかけらが貯まると、選んだ強化を買います' : '選んだ強化はすべて買いました'
 }
 
 export default function AutoBuy({ game, onToggle, onToggleTarget }) {
