@@ -426,8 +426,9 @@ export function createScene(holder) {
       const point = camera.worldToLocal(new Vector3(place.x, PIECE_HEIGHT, place.z))
       const behind = point.z > -0.1
       point.applyMatrix4(camera.projectionMatrix)
-      const inside = (value) => Math.min(0.85, Math.max(-0.85, value))
-      const [x, y] = [inside(behind ? -point.x : point.x), behind ? -0.7 : Math.max(-0.7, inside(point.y))]
+      // 数字が画面の端で欠けないよう、少し内側にする
+      const inside = (value) => Math.min(0.65, Math.max(-0.65, value))
+      const [x, y] = [inside(behind ? -point.x : point.x), behind ? -0.65 : inside(point.y)]
       return { x: ((x + 1) / 2) * holder.clientWidth, y: ((1 - y) / 2) * holder.clientHeight }
     },
 

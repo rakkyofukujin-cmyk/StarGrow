@@ -283,7 +283,7 @@ button:focus-visible {
 
 .delivery {
   position: absolute;
-  top: 50%;
+  top: 66%;
   left: 50%;
   width: max-content;
   max-width: calc(100% - 32px);
