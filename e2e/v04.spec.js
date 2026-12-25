@@ -17,7 +17,12 @@ import {
 const shopButton = (page) => page.getByRole('button', { name: 'ショップ' })
 const shop = (page) => page.getByRole('dialog', { name: 'ショップ' })
 const buy = (page, name) => shop(page).getByRole('listitem', { name }).getByRole('button')
-const close = (page) => page.getByRole('button', { name: 'とじる' }).click()
+// ブラウザが閉じたことをアプリに伝えるのは、押した直後ではなく次の処理のとき。その前にキーを押すと
+// まだショップを開いている扱いで無視されるので、画面から消えるまで待つ
+async function close(page) {
+  await page.getByRole('button', { name: 'とじる' }).click()
+  await expect(shop(page)).toHaveCount(0)
+}
 
 // 時計を止めて始め、歩く時間をテストだけで決める
 async function startPaused(page, save) {
