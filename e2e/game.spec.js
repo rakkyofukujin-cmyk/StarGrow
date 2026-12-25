@@ -14,6 +14,7 @@ import {
   sparkles,
   startFrom,
   startWalking,
+  walkFor,
   watchErrors,
 } from './helpers.js'
 
@@ -44,17 +45,19 @@ test('初期状態から始まり、歩いて拾うと演出が出て、納品�
 })
 
 test('最初から遊んで、段階が上がり、ひかりの手を買い、再読み込みで復元される', async ({ page, hasTouch }) => {
-  // 右へ一列に並んだかけらを、いっぱいになるまで拾って納品する。2回で段階2に届く
-  await placePieces(page, Array.from({ length: 40 }, (_, i) => [4 + i * 0.06, 0]))
+  // 右にかたまったかけらを、いっぱいになるまで拾って納品する。2回で段階2に届く。
+  // 遅い環境で歩きすぎないよう、時計を止めて歩く
+  await placePieces(page, Array.from({ length: 40 }, (_, i) => [4 + i * 0.01, 0]))
+  await page.clock.install()
   await page.goto('/')
   for (let trip = 1; trip <= 2; trip += 1) {
-    let stop = await startWalking(page, 'right', hasTouch)
-    await expect.poll(async () => (await carry(page).textContent()).split(' ')[0]).toBe('30')
-    await stop()
-    stop = await startWalking(page, 'up', hasTouch)
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
+    await walkFor(page, 'right', 700, hasTouch)
+    await expect(carry(page)).toHaveText('30 / 30')
+    await walkFor(page, 'up', 1200, hasTouch)
     await expect(carry(page)).toHaveText('0 / 30')
     if (trip === 2) await expect(page.getByTestId('celebration')).toContainText('星の芽')
-    await stop()
+    await page.clock.resume()
     await expect(sparkles(page)).toHaveText(String(trip * 30))
     await expect(page.getByTestId('stage-level')).toHaveText(`段階 ${trip} / 20`)
     // 開き直すと、かけらはまた同じ場所に並び、中央から始まる

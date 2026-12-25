@@ -90,6 +90,7 @@ test('v0.5で最大だったアイテムは スキルのLv 5になり、なく�
 })
 
 test('すべて最大まで買っても遊べて、スキルも横にはみ出さない', async ({ page, hasTouch }, testInfo) => {
+  await placePieces(page, Array.from({ length: 10 }, (_, i) => [4 + i, 0]))
   await startFrom(page, {
     sparkles: 9_999_999_999,
     totalSparkles: 99_999_999_999,

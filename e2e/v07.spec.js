@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { CONTROLS } from '../src/game/balance.js'
 import {
   ONE_PIECE,
   buyButton,
@@ -14,6 +15,7 @@ import {
   lookAround,
   passSeconds,
   placePieces,
+  readNumber,
   readSave,
   shootingStar,
   shop,
@@ -76,9 +78,17 @@ test.describe('一人称視点', () => {
     await expect(page.locator('.field canvas')).toBeVisible()
     const box = await field(page).boundingBox()
     const [x, y] = [box.x + 200, box.y + 200]
+    await page.evaluate(() => {
+      const block = (event) => document.pointerLockElement && event.isTrusted && event.stopImmediatePropagation()
+      window.addEventListener('pointermove', block, true)
+    })
     await page.mouse.click(x, y)
     await expect.poll(locked).toBe('field')
-    await page.mouse.move(x + Math.PI / 2 / 0.0035, y, { steps: 5 })
+    // カーソルを消している間、画面のないテスト用ブラウザは、原点へ戻る偽の移動を混ぜることがある。
+    // そこで、ここだけはブラウザからの移動を止め、移動量を決めたイベントを送る（実際の入力での見回しは、ドラッグのテストで確かめる）
+    await field(page).evaluate((element, movementX) => {
+      element.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', movementX }))
+    }, Math.PI / 2 / CONTROLS.mouseLook)
     await walkFor(page, 'up', 1100, hasTouch)
     await expect(carry(page)).toHaveText('1 / 30')
     await page.keyboard.press('q')
@@ -157,8 +167,9 @@ test.describe('納品', () => {
     await expect(sparkles(page)).toHaveText('30')
 
     await page.reload()
-    await collectOne(page, hasTouch)
-    await expect(carry(page)).toHaveText(/^[12] \/ 30$/)
+    stop = await startWalking(page, 'right', hasTouch)
+    await expect(carry(page)).toHaveText('2 / 30')
+    await stop()
   })
 
   test('大きな袋を買うと、持てる数が増える', async ({ page, hasTouch }) => {
@@ -173,8 +184,9 @@ test.describe('納品', () => {
 
   test('袋がいっぱいでも、自動で集めたかけらはそのまま使える', async ({ page }) => {
     await startPaused(page, { ...RICH, sparkles: 0, carriedPieces: 30, carriedSparkles: 30, autoCollectOwned: true })
+    const before = await readNumber(sparkles(page))
     await passSeconds(page, 5)
-    await expect(sparkles(page)).toHaveText('5')
+    await expect(sparkles(page)).toHaveText(String(before + 5))
     await expect(carry(page)).toHaveText('30 / 30')
   })
 })
@@ -226,6 +238,8 @@ test.describe('ショップのアイテム', () => {
   test('流れ星の笛を買ってショップをとじると、すぐに流れ星が流れる', async ({ page, hasTouch }) => {
     await startPaused(page, { ...RICH, items: { warp: 1 } })
     await goToShop(page)
+    // 時計を進めて止める間に自然に流れた星があれば、流れ去るのを待つ
+    await passSeconds(page, 4)
     await expect(shootingStar(page)).toHaveCount(0)
     await buyItem(page, '流れ星の笛')
     await page.clock.runFor(50)
@@ -240,7 +254,7 @@ test.describe('ショップのアイテム', () => {
     test(`${name}を買うと、フィールドの見え方が変わる`, async ({ page }, testInfo) => {
       // 動きを止めて、画面の違いがアイテムの効果だけになるようにする
       await page.emulateMedia({ reducedMotion: 'reduce' })
-      await placePieces(page, [[-2, -12], [-6, -9]])
+      await placePieces(page, [[7.5, -12.5], [8, -12]])
       await startPaused(page, { ...RICH, items: { warp: 1 } })
       await goToShop(page)
       const canvas = page.locator('.field canvas')
