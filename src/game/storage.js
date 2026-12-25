@@ -1,5 +1,5 @@
 import { LIGHT_HAND_LEVELS, SHOOTING_STARS, STAGES } from './balance.js'
-import { createInitialState, stageForTotal } from './game.js'
+import { MAX_OFFLINE_SPARKLES, autoBuyUnlocked, createInitialState, stageForTotal } from './game.js'
 
 export const SAVE_KEY = 'stargrow.save'
 const SAVE_VERSION = 1
@@ -13,7 +13,8 @@ function restoreState(data) {
   const sparkles = toInteger(data.sparkles)
   const totalSparkles = Math.max(sparkles, toInteger(data.totalSparkles))
   const autoCollectOwned = data.autoCollectOwned === true
-  return {
+  const starHelperOwned = data.starHelperOwned === true
+  const state = {
     sparkles,
     totalSparkles,
     stage: Math.max(toInteger(data.stage, STAGES.length), stageForTotal(totalSparkles)),
@@ -24,7 +25,16 @@ function restoreState(data) {
     ),
     autoCollectOwned,
     autoCollectOn: autoCollectOwned && data.autoCollectOn !== false,
+    starHelperOwned,
+    starHelperOn: starHelperOwned && data.starHelperOn !== false,
+    autoBuyOn: data.autoBuyOn === true,
+    autoBuyTargets: Object.fromEntries(
+      Object.keys(createInitialState().autoBuyTargets).map((id) => [id, data.autoBuyTargets?.[id] === true]),
+    ),
+    offlineSparkles: toInteger(data.offlineSparkles, MAX_OFFLINE_SPARKLES),
+    savedAt: toInteger(data.savedAt),
   }
+  return { ...state, autoBuyOn: state.autoBuyOn && autoBuyUnlocked(state) }
 }
 
 export function loadGame(getStorage = () => window.localStorage) {
@@ -44,5 +54,17 @@ export function saveGame(state, getStorage = () => window.localStorage) {
     return true
   } catch {
     return false
+  }
+}
+
+// 進み具合はそのままに、保存時刻だけを now にする。ゲームを離れるときに使う。
+// 保存済みの内容を読み直すので、別のタブで進んだ内容を上書きしない
+export function stampSave(now, getStorage = () => window.localStorage) {
+  try {
+    const storage = getStorage()
+    const data = JSON.parse(storage.getItem(SAVE_KEY))
+    if (data !== null) storage.setItem(SAVE_KEY, JSON.stringify({ ...data, savedAt: now }))
+  } catch {
+    // 保存できない環境では、おやすみ進行の時間を記録しないだけにする
   }
 }

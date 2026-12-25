@@ -1,4 +1,4 @@
-// ゲームバランスの数値はすべてこのファイルで調整する（v0.2時点では仮の値）。
+// ゲームバランスの数値はすべてこのファイルで調整する（v0.3時点では仮の値）。
 
 // 成長段階。requiredTotal は、その段階になるのに必要な「きらめき」の累計。
 export const STAGES = [
@@ -36,3 +36,14 @@ export const AUTO_COLLECT = { cost: 500, perSecond: 1 }
 
 // 星座の加護。累計タップ数が everyTaps の倍数になるたびに「1タップの獲得量 × bonusTaps」がもらえる。
 export const BLESSING = { everyTaps: 100, bonusTaps: 10 }
+
+// 星の手伝い（自動タップ）。intervalMs ごとに「1タップの獲得量 × gainRatio」（端数切り捨て、最低 minGain）が集まる。
+// 手でタップするほうが必ず速いよう、間隔は長め、獲得量は少なめに保つ。
+export const STAR_HELPER = { cost: 2000, intervalMs: 2000, gainRatio: 0.5, minGain: 1 }
+
+// 自動購入。intervalMs ごとに、選んだ強化をひとつまで買う。
+export const AUTO_BUY = { intervalMs: 1000 }
+
+// おやすみ進行。離れていた時間1秒につき perSecond、最大 maxMs ぶんまで貯まる。
+// minMs より短い離席（再読み込みなど）は数えない。
+export const OFFLINE = { perSecond: 0.1, minMs: 30_000, maxMs: 2 * 60 * 60 * 1000 }

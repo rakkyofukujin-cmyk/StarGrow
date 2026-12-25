@@ -168,7 +168,10 @@ test('新しい版が出ると開き直したときに切り替わり、セー�
 
   const reopened = context.pages().at(-1)
   await expect(sparkles(reopened)).toHaveText('1')
-  expect(await reopened.evaluate((key) => localStorage.getItem(key), SAVE_KEY)).toBe(save)
+  // 保存時刻（savedAt）だけは、閉じたときに新しくなる。進み具合は一切変わらない
+  const [saved, restored] = [save, await reopened.evaluate((key) => localStorage.getItem(key), SAVE_KEY)].map(JSON.parse)
+  expect(restored).toEqual({ ...saved, savedAt: restored.savedAt })
+  expect(restored.savedAt).toBeGreaterThanOrEqual(saved.savedAt)
   await expect
     .poll(() => reopened.evaluate(async () => (await caches.keys()).sort()))
     .toEqual(['another-project', 'stargrow-next'])

@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
+import AutoBuy from './components/AutoBuy.jsx'
 import AutoCollect from './components/AutoCollect.jsx'
 import Blessing from './components/Blessing.jsx'
 import BlessingStatus from './components/BlessingStatus.jsx'
@@ -6,17 +7,27 @@ import Book from './components/Book.jsx'
 import Celebration from './components/Celebration.jsx'
 import LightHand from './components/LightHand.jsx'
 import NightSky from './components/NightSky.jsx'
+import OfflineReward from './components/OfflineReward.jsx'
 import ShootingStars from './components/ShootingStars.jsx'
 import StageStatus from './components/StageStatus.jsx'
 import StarField from './components/StarField.jsx'
+import StarHelper from './components/StarHelper.jsx'
+import { AUTO_BUY } from './game/balance.js'
 import {
+  autoBuy,
   autoCollect,
   buyAutoCollect,
   buyLightHand,
+  buyStarHelper,
   catchShootingStar,
+  claimOffline,
   gainPerTap,
+  helpTap,
   tapStar,
+  toggleAutoBuy,
+  toggleAutoBuyTarget,
   toggleAutoCollect,
+  toggleStarHelper,
 } from './game/game.js'
 import { useGame } from './useGame.js'
 import { useTemporary } from './useTemporary.js'
@@ -59,6 +70,15 @@ export default function App() {
     return () => clearInterval(timer)
   }, [game.autoCollectOn])
 
+  const handleAutoBuy = useEffectEvent(() => update(autoBuy))
+  useEffect(() => {
+    if (!game.autoBuyOn) return undefined
+    const timer = setInterval(() => handleAutoBuy(), AUTO_BUY.intervalMs)
+    return () => clearInterval(timer)
+  }, [game.autoBuyOn])
+
+  const hasOfflineReward = game.offlineSparkles > 0
+
   return (
     <div className="app">
       <NightSky />
@@ -73,7 +93,12 @@ export default function App() {
         </p>
       </header>
       <main className="main">
-        <StarField stage={game.stage} onTap={handleTap} />
+        <StarField
+          stage={game.stage}
+          onTap={handleTap}
+          helping={game.starHelperOn}
+          onHelp={() => collect(helpTap).gain}
+        />
         <div className="panels">
           <StageStatus game={game} />
           <LightHand game={game} onBuy={() => update(buyLightHand)} />
@@ -81,6 +106,16 @@ export default function App() {
             game={game}
             onBuy={() => update(buyAutoCollect)}
             onToggle={() => update(toggleAutoCollect)}
+          />
+          <StarHelper
+            game={game}
+            onBuy={() => update(buyStarHelper)}
+            onToggle={() => update(toggleStarHelper)}
+          />
+          <AutoBuy
+            game={game}
+            onToggle={() => update(toggleAutoBuy)}
+            onToggleTarget={(id) => update((state) => toggleAutoBuyTarget(state, id))}
           />
           <BlessingStatus game={game} />
         </div>
@@ -90,9 +125,12 @@ export default function App() {
           </p>
         )}
       </main>
-      {/* 図鑑を見ている間は、気づかずに見逃さないよう流れ星を止める */}
-      {!bookOpen && <ShootingStars onCatch={handleCatch} />}
+      {/* 図鑑やおやすみ進行の表示を見ている間は、気づかずに見逃さないよう流れ星を止める */}
+      {!bookOpen && !hasOfflineReward && <ShootingStars onCatch={handleCatch} />}
       {bookOpen && <Book shootingStars={game.shootingStars} onClose={() => setBookOpen(false)} />}
+      {hasOfflineReward && (
+        <OfflineReward sparkles={game.offlineSparkles} onClaim={() => collect(claimOffline)} />
+      )}
       <div aria-live="polite">
         {celebratedStage !== null && <Celebration key={celebratedStage} stage={celebratedStage} />}
         {blessing && <Blessing key={blessing.id} bonus={blessing.bonus} />}
