@@ -579,8 +579,22 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+/* 商品が増えても「とじる」がいつも見えるよう、商品の一覧だけをスクロールさせる */
+.shop[open] {
+  display: flex;
+  flex-direction: column;
+}
+
 .shop ul {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   grid-template-columns: 1fr;
+}
+
+.shop .close-button {
+  flex: none;
 }
 
 .shop li {

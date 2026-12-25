@@ -1,50 +1,25 @@
 import { expect, test } from '@playwright/test'
 import {
   ONE_PIECE,
+  catchStar,
   collectOne,
   expectNoOverflow,
   placePieces,
   lightHandButton,
   passSeconds,
+  shootingStar,
   sparkles,
   startFrom,
+  waitForShootingStar,
   walkFor,
   watchErrors,
 } from './helpers.js'
 
-const shootingStar = (page) => page.getByTestId('shooting-star')
 const autoPanel = (page) => page.getByRole('region', { name: 'ちいさな流れ星' })
 const autoSwitch = (page) => page.getByRole('switch', { name: '自動収集' })
 
 // 乱数を固定する。0なら20秒後に「小さな流れ星」、0.7なら48秒後に「大きな」、0.95なら58秒後に「金の」が流れる
 const fixRandom = (page, value) => page.evaluate((random) => (Math.random = () => random), value)
-
-// 流れ星が出るまで時計を進める。画面側がタイマーを登録する前に時計が進んでしまっても
-// 取り逃さないよう、予定の直前まで進めたあとは1秒ずつ確かめる
-async function waitForShootingStar(page, delay) {
-  // 3Dの描画を1コマずつ進めると時間がかかるので、待つだけの間は早送りする
-  await page.clock.fastForward(delay - 1000)
-  await expect(async () => {
-    await page.clock.fastForward(1000)
-    await expect(shootingStar(page)).toBeAttached({ timeout: 100 })
-  }).toPass({ intervals: [0], timeout: 20_000 })
-  // 確かめている間に飛び去らないよう、時計を止める。流れる動き（CSS）は止まらない
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
-}
-
-// 流れている星の、今いる場所を実際のマウスや指で押す
-async function catchStar(page, hasTouch) {
-  await expect
-    .poll(async () => {
-      const box = await shootingStar(page).boundingBox()
-      return box.x >= 0 && box.x + box.width <= page.viewportSize().width
-    })
-    .toBe(true)
-  const box = await shootingStar(page).boundingBox()
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-  if (hasTouch) await page.touchscreen.tap(x, y)
-  else await page.mouse.click(x, y)
-}
 
 watchErrors(test)
 
@@ -192,8 +167,8 @@ test('ちいさな流れ星を解放すると自動で集まり、オフで止�
 })
 
 test('自動収集で段階が上がってもお祝いが出る', async ({ page }) => {
-  await startFrom(page, { totalSparkles: 799, stage: 3, autoCollectOwned: true, autoCollectOn: true })
-  await expect(page.getByTestId('celebration')).toContainText('大きな星')
+  await startFrom(page, { totalSparkles: 4999, stage: 3, autoCollectOwned: true, autoCollectOn: true })
+  await expect(page.getByTestId('celebration')).toContainText('またたく星')
 })
 
 test('自動収集が動く古いタブが、別のタブで進んだ内容を上書きしない', async ({ page, context }) => {
@@ -236,10 +211,11 @@ test('演出が重なっても、大きな回数でも、横にはみ出さな�
   // かけらをひとつ右に置き、残りの乱数は0.5なので、40秒後に小さな流れ星が流れる
   await placePieces(page, ONE_PIECE)
   await startFrom(page, {
-    sparkles: 2999,
-    totalSparkles: 2999,
-    stage: 4,
-    lightHandLevel: 3,
+    sparkles: 999_999_999,
+    totalSparkles: 999_999_999,
+    stage: 10,
+    lightHandLevel: 10,
+    shop: { bag: 5, starCall: 5 },
     totalPieces: 9999999,
     shootingStars: { small: 1234567, large: 12, gold: 0 },
     autoCollectOwned: true,

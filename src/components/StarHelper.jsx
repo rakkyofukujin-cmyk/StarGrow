@@ -16,7 +16,7 @@ export default function StarHelper({ game, onBuy, onToggle }) {
         )}
       </div>
       <p>
-        小さな星がかけらを拾いに行く。1個 ＝ {helperGain(game)}（
+        小さな星がかけらを拾いに行く。1個 ＝ {helperGain(game).toLocaleString('ja-JP')}（
         <span data-testid="star-helper-status">{status}</span>）
       </p>
       <button type="button" className="buy-button" disabled={!canBuyStarHelper(game)} onClick={onBuy}>

@@ -84,8 +84,9 @@ function take(piece) {
 
 // world を dt 秒だけ進め（書き換え）、拾ったかけらの場所を返す。
 //   direction  歩く向き（長さ1で全速力。{ x: 0, z: 0 } なら行き先へ向かうか、止まる）
+//   helperPace 星の手伝いの動きの速さ（1がもとの速さ）
 //   collected  主人公が拾ったかけら / helped 星の手伝いが拾ったかけら
-export function stepWorld(world, { direction, speed, range, helping }, dt, random = Math.random) {
+export function stepWorld(world, { direction, speed, range, helping, helperPace = 1 }, dt, random = Math.random) {
   for (const piece of world.pieces) {
     if (piece.hiddenSec === 0) continue
     piece.hiddenSec = Math.max(0, piece.hiddenSec - dt)
@@ -103,10 +104,10 @@ export function stepWorld(world, { direction, speed, range, helping }, dt, rando
     helper.restSec = Math.max(0, helper.restSec - dt)
     const piece = helper.restSec === 0 ? nearestPiece(world, helper) : null
     if (piece) {
-      Object.assign(helper, moveToward(helper, piece, STAR_HELPER.speed * dt))
+      Object.assign(helper, moveToward(helper, piece, STAR_HELPER.speed * helperPace * dt))
       if (distance(helper, piece) <= STAR_HELPER.reach) {
         helped.push(take(piece))
-        helper.restSec = STAR_HELPER.restSec
+        helper.restSec = STAR_HELPER.restSec / helperPace
       }
     }
   }

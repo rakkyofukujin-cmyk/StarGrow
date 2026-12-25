@@ -1,5 +1,5 @@
 import { SHOP_ITEMS } from '../game/balance.js'
-import { autoBuyUnlocked, nextUpgradeCost } from '../game/game.js'
+import { autoBuyUnlocked, nextUpgradeCost, upgradeLocked } from '../game/game.js'
 
 const TARGETS = [
   { id: 'lightHand', name: 'ひかりの手' },
@@ -13,8 +13,16 @@ function statusText(game) {
   if (!game.autoBuyOn) return 'お休み中'
   const selected = TARGETS.filter(({ id }) => game.autoBuyTargets[id])
   if (selected.length === 0) return '買う強化を選んでください'
-  const left = selected.some(({ id }) => nextUpgradeCost(game, id) !== null)
-  return left ? 'ほしのかけらが貯まると、選んだ強化を買います' : '選んだ強化はすべて買いました'
+  const left = selected.filter(({ id }) => nextUpgradeCost(game, id) !== null)
+  if (left.length === 0) return '選んだ強化はすべて買いました'
+  if (left.every(({ id }) => upgradeLocked(game, id))) return '選んだ強化は、もとの仕組みを解放すると買えます'
+  return 'ほしのかけらが貯まると、選んだ強化を買います'
+}
+
+function costText(game, id) {
+  const cost = nextUpgradeCost(game, id)
+  if (cost === null) return '購入ずみ'
+  return upgradeLocked(game, id) ? '解放待ち' : `次は ${cost.toLocaleString('ja-JP')}`
 }
 
 export default function AutoBuy({ game, onToggle, onToggleTarget }) {
@@ -34,16 +42,13 @@ export default function AutoBuy({ game, onToggle, onToggleTarget }) {
       {unlocked && (
         <fieldset className="targets">
           <legend>自動で買う強化</legend>
-          {TARGETS.map(({ id, name }) => {
-            const cost = nextUpgradeCost(game, id)
-            return (
-              <label key={id}>
-                <input type="checkbox" checked={game.autoBuyTargets[id]} onChange={() => onToggleTarget(id)} />
-                {name}
-                <span>{cost === null ? '購入ずみ' : `次は ${cost.toLocaleString('ja-JP')}`}</span>
-              </label>
-            )
-          })}
+          {TARGETS.map(({ id, name }) => (
+            <label key={id}>
+              <input type="checkbox" checked={game.autoBuyTargets[id]} onChange={() => onToggleTarget(id)} />
+              {name}
+              <span>{costText(game, id)}</span>
+            </label>
+          ))}
         </fieldset>
       )}
     </section>

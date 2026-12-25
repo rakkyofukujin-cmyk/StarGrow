@@ -1,9 +1,10 @@
 import { BLESSING } from '../game/balance.js'
-import { gainPerPiece, piecesUntilBlessing } from '../game/game.js'
+import { blessingInterval, gainPerPiece, piecesUntilBlessing } from '../game/game.js'
 
 export default function BlessingStatus({ game }) {
   const remaining = piecesUntilBlessing(game)
-  const percent = Math.floor(((BLESSING.everyPieces - remaining) / BLESSING.everyPieces) * 100)
+  const every = blessingInterval(game)
+  const percent = Math.floor(((every - remaining) / every) * 100)
   return (
     <section className="panel" aria-label="星座の加護">
       <div className="panel-title">
