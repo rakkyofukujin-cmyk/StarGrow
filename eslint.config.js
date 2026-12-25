@@ -19,7 +19,11 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['*.config.js', 'e2e/**/*.js'],
+    files: ['*.config.js', 'e2e/**/*.js', 'scripts/**/*.js', 'pwa/vite-plugin-*.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    files: ['pwa/sw.js'],
+    languageOptions: { globals: globals.serviceworker },
   },
 ])

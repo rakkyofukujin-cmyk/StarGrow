@@ -32,6 +32,25 @@
 ### セーブ
 進み具合はタップや購入のたびに、お使いのブラウザ（localStorage）へ自動で保存されます。ブラウザのサイトデータを消すと、進み具合も消えます。複数のタブで同時に遊ぶと、最後に操作したタブの内容が残ります。
 
+## スマホのホーム画面に追加する
+
+公開先（GitHub Pagesを有効にしたあと）：https://rakkyofukujin-cmyk.github.io/StarGrow/
+
+### Android（Chrome）
+1. 上のURLをChromeで開きます。
+2. 右上のメニュー（︙）から「ホーム画面に追加」または「アプリをインストール」を選びます。
+3. 「インストール」（または「追加」）を押します。
+
+### iPhone・iPad（Safari）
+1. 上のURLをSafariで開きます。
+2. 共有ボタン（□に↑）を押し、「ホーム画面に追加」を選びます。
+3. 右上の「追加」を押します。
+
+iPhone・iPadでは、Safariで遊んだ進み具合はホーム画面のアプリに引き継がれません。先にホーム画面へ追加してから遊び始めるのがおすすめです。
+
+### オフラインで遊ぶ
+一度オンラインで開くと、そのあとは電波がなくても遊べます。新しい版が出たときは、オンラインで開いた際に裏で準備され、アプリ（すべてのタブ）を閉じて開き直すと切り替わります。進み具合はそのまま残ります。
+
 ## 開発
 
 Node.js 22.13以上が必要です。
@@ -43,7 +62,11 @@ npm run lint       # lint
 npm test           # 単体テスト
 npm run build      # ビルド
 npx playwright install chromium  # 初回のみ
-npm run test:e2e   # ブラウザ操作テスト（375px幅と1000px幅）
+npm run test:e2e   # ブラウザ操作テスト（375px幅と1000px幅、PWAとオフライン起動を含む）
+npm run icons      # public/favicon.svg からアイコンのPNGを作り直す
 ```
 
-必要きらめきや費用などの数値は `src/game/balance.js` にまとめています。設計書は [docs/DESIGN.md](docs/DESIGN.md) です。
+必要きらめきや費用などの数値は `src/game/balance.js` にまとめています。オフライン用のService Workerは `pwa/` にあり、ビルド時に `dist/sw.js` として出力されます（開発サーバーでは動きません）。設計書は [docs/DESIGN.md](docs/DESIGN.md) です。
+
+### 公開（GitHub Pages）
+mainへプッシュすると、CIのテストがすべて通ったあとにGitHub Pagesへ公開されます。最初に一度だけ、リポジトリの Settings → Pages → Build and deployment の Source を「GitHub Actions」にしてください。無料プランでGitHub Pagesを使えるのは公開（Public）リポジトリだけです。
