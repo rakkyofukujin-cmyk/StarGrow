@@ -1,0 +1,387 @@
+:root {
+  color-scheme: dark;
+  --text: #f4f1ff;
+  --muted: #b9bde0;
+  --gold: #ffe08a;
+  --panel: rgb(24 30 74 / 82%);
+  --line: #3a437f;
+  font-family: 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', sans-serif;
+  color: var(--text);
+  background: #0b1030;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.app {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 16px;
+  overflow: hidden;
+  background: linear-gradient(#0b1030, #1b1c54 65%, #3a2a66);
+}
+
+/* 背景 */
+.night-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.night-sky i {
+  position: absolute;
+  border-radius: 50%;
+  background: #fff;
+  animation: twinkle 6s ease-in-out infinite;
+}
+
+/* 見出し */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.header h1 {
+  font-size: 1.125rem;
+  white-space: nowrap;
+}
+
+.sparkles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  column-gap: 8px;
+}
+
+.sparkles-label {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.sparkles strong {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 16px;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+/* 星 */
+.star-field {
+  position: relative;
+  width: min(100%, 44vh, 400px);
+  min-width: 240px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.star-button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.star {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: transform 120ms ease-out;
+}
+
+.star-button:active .star {
+  transform: scale(0.94);
+}
+
+.star-glow {
+  transform-origin: center;
+  animation: breathe 4s ease-in-out infinite;
+}
+
+.star-rings circle {
+  fill: none;
+  stroke: #ffe9a8;
+  stroke-width: 1.5;
+  opacity: 0.7;
+}
+
+.star-rings {
+  transform-origin: center;
+  animation: spin 40s linear infinite;
+}
+
+.constellation line {
+  stroke: #aab4ff;
+  stroke-width: 1;
+  opacity: 0.6;
+}
+
+.constellation polygon {
+  fill: #e4e8ff;
+}
+
+/* タップの演出 */
+.effects {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.flash {
+  position: absolute;
+  inset: 15%;
+  border-radius: 50%;
+  background: radial-gradient(#fffbe0, transparent 68%);
+  animation: flash 350ms ease-out both;
+}
+
+.burst {
+  position: absolute;
+}
+
+.particle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 8px var(--gold);
+  animation: scatter 700ms ease-out both;
+}
+
+.gain-pop {
+  position: absolute;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 0 6px #0b1030, 0 0 10px #0b1030;
+  transform: translate(-50%, -50%);
+  animation: pop 850ms ease-out both;
+}
+
+/* パネル */
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  font-size: 0.875rem;
+}
+
+.panel-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel-title h2 {
+  font-size: 1.125rem;
+}
+
+.panel-title span {
+  color: var(--muted);
+}
+
+.progress {
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #0f1440;
+}
+
+.progress div {
+  height: 100%;
+  background: var(--gold);
+  transition: width 200ms ease-out;
+}
+
+.buy-button {
+  min-height: 44px;
+  margin-top: auto;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--gold);
+  color: #2a2350;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.buy-button:disabled {
+  background: #2b3268;
+  color: var(--muted);
+  cursor: default;
+}
+
+.save-warning {
+  font-size: 0.875rem;
+  text-align: center;
+  color: #ffc9c9;
+}
+
+/* 段階が上がったときのお祝い。タップの邪魔はしない */
+.celebration {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.celebration p {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 24px;
+  border-radius: 16px;
+  background: #fff3c4;
+  color: #2a2350;
+  text-align: center;
+  font-size: 0.875rem;
+  transform: translateX(-50%);
+  animation: message 2600ms ease-out both;
+}
+
+.celebration strong {
+  display: block;
+  font-size: 1.375rem;
+}
+
+.firework {
+  position: absolute;
+}
+
+.firework i {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 50%;
+  background: #ffe08a;
+  animation: firework 1300ms ease-out both;
+}
+
+.firework:nth-child(2) i {
+  background: #a9c1ff;
+}
+
+.firework:nth-child(3) i {
+  background: #ffb3d1;
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 0.2; }
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(0.92); }
+  50% { transform: scale(1); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes flash {
+  from { opacity: 0.9; }
+  to { opacity: 0; }
+}
+
+@keyframes scatter {
+  from { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.3); }
+}
+
+@keyframes pop {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.7); }
+  20% { transform: translate(-50%, -90%) scale(1.15); }
+  60% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -260%); }
+}
+
+@keyframes message {
+  0%, 100% { opacity: 0; }
+  12%, 82% { opacity: 1; }
+}
+
+@keyframes firework {
+  0% { opacity: 0; transform: rotate(var(--angle)) translateX(0); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--angle)) translateX(90px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .night-sky i,
+  .star-glow,
+  .star-rings {
+    animation: none;
+  }
+
+  .particle,
+  .firework {
+    display: none;
+  }
+
+  .gain-pop {
+    animation-name: flash;
+  }
+}
