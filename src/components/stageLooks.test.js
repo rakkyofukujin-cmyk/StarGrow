@@ -1,0 +1,11 @@
+import { expect, it } from 'vitest'
+import { STAGES } from '../game/balance.js'
+import { STAGE_LOOKS } from './stageLooks.js'
+
+it('すべての段階に見た目があり、段階が上がるほど大きく明るくなる', () => {
+  expect(STAGE_LOOKS).toHaveLength(STAGES.length)
+  for (let i = 1; i < STAGE_LOOKS.length; i += 1) {
+    expect(STAGE_LOOKS[i].size).toBeGreaterThan(STAGE_LOOKS[i - 1].size)
+    expect(STAGE_LOOKS[i].glow).toBeGreaterThan(STAGE_LOOKS[i - 1].glow)
+  }
+})
