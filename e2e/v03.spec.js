@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test'
 import {
   ONE_PIECE,
+  collectAndDeliverPaused,
   expectNoOverflow,
   panel,
   passSeconds,
   placePieces,
   readSave,
   sparkles,
-  walkFor,
   watchErrors,
   writeSave,
 } from './helpers.js'
@@ -54,7 +54,7 @@ test('星の手伝いを解放すると自動でかけらを拾いに行き、�
   await expect(buy).toBeDisabled()
   await expect(page.getByTestId('star-helper-status')).toHaveText('未解放')
   await expect(helperSwitch(page)).toHaveCount(0)
-  await walkFor(page, 'right', 1000, hasTouch)
+  await collectAndDeliverPaused(page, hasTouch)
   await expect(sparkles(page)).toHaveText('2,007')
   await buy.click()
   await expect(sparkles(page)).toHaveText('7')
@@ -185,7 +185,7 @@ test('少しの間だけ閉じても表示は出ず、保存時刻のない古�
 test('開いたまま眺めていた時間は、おやすみ進行に数えない', async ({ page, hasTouch }) => {
   await placePieces(page, ONE_PIECE)
   await startFrom(page, { sparkles: 100, totalSparkles: 100, stage: 2, lightHandLevel: 0 })
-  await walkFor(page, 'right', 1000, hasTouch)
+  await collectAndDeliverPaused(page, hasTouch)
   await expect(sparkles(page)).toHaveText('101')
   await page.clock.fastForward(HOUR)
   await page.reload()
@@ -233,14 +233,14 @@ test('v0.3の画面が横にはみ出さない', async ({ page }, testInfo) => {
     totalSparkles: 1_234_567_890,
     stage: 20,
     lightHandLevel: 9,
-    shop: { bag: 5, autoBoost: 5, helperBoost: 5, offlineBoost: 5 },
+    skills: { bag: 5, offlineBoost: 5 },
     totalPieces: 1234,
     starHelperOwned: true,
     starHelperOn: true,
     autoBuyTargets: { lightHand: true, starHelper: true },
   })
-  // つばさのお守りで2倍の速さなので、0.7秒ほどで拾う。拾った表示は0.9秒で消える
-  await page.clock.runFor(1000)
+  // 1.3秒ほどで拾う。拾った表示は0.9秒で消える
+  await page.clock.runFor(1600)
   await expect(page.getByTestId('help-pop')).toBeAttached()
   await expectNoOverflow(page, '.header > *, .field, .panel, .panel *')
   await page.screenshot({ path: testInfo.outputPath('panels.png'), fullPage: true })

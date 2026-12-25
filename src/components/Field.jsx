@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { createWorld, stepWorld } from '../game/world.js'
-import { useMovement } from './useMovement.js'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { CONTROLS } from '../game/balance.js'
+import { carryRoom } from '../game/game.js'
+import { createWorld, isAtShop, shopBearing, stepWorld, turnPlayer, warpToShop } from '../game/world.js'
+import CarryStatus from './CarryStatus.jsx'
+import { useControls } from './useControls.js'
 
 const BURST_MS = 900
 const MAX_BURSTS = 16
@@ -19,19 +22,25 @@ function createParticles() {
   })
 }
 
-// 主人公が歩いて、ほしのかけらを集める3Dのフィールド。
+// 主人公の目で見ながら歩いて、ほしのかけらを集める3Dのフィールド。
+//   readGame         再描画を待たずに、いまのゲームの状態を読む
+//   warpId           変わるたびに、ショップの前へ移動する
+//   onCollect(個数)  かけらを拾ったとき。1個あたりの量を返す
+//   onAtShop(近いか) ショップに近づいたとき、離れたとき / onDeliver() ショップの近くにいる間、毎コマ
 // 動きの計算は game/world.js、描画は scene.js（three.jsが大きいので、あとから読み込む）
 export default function Field({
-  stage,
+  game,
+  readGame,
   speed,
   range,
   pull,
   pieceCount,
-  helping,
-  helperPace,
+  warpId,
   inputDisabled,
   onCollect,
   onHelperCollect,
+  onAtShop,
+  onDeliver,
 }) {
   const world = useRef(null)
   const canvasHolder = useRef(null)
@@ -40,16 +49,14 @@ export default function Field({
   const [hasMoved, setHasMoved] = useState(false)
   const [bursts, setBursts] = useState([])
   const nextId = useRef(0)
+  const arrow = useRef(null)
+  const distance = useRef(null)
+  const wasAtShop = useRef(false)
+  const { stage, starHelperOn: helping } = game
 
-  const handleRelease = useCallback(() => {
-    if (world.current) world.current.target = null
-  }, [])
-  const { stick, readDirection, handlers } = useMovement({
+  const { stick, readKeys, handlers } = useControls({
     disabled: inputDisabled,
-    onPoint: (clientX, clientY) => {
-      if (scene.current && world.current) world.current.target = scene.current.pickGround(clientX, clientY)
-    },
-    onRelease: handleRelease,
+    onLook: (yaw, pitch) => world.current && turnPlayer(world.current, yaw, pitch),
   })
 
   function addBurst(place, gain, helper) {
@@ -63,17 +70,33 @@ export default function Field({
   }
 
   const handleFrame = useEffectEvent((elapsed, now) => {
-    const options = { direction: readDirection(), speed, range, pull, pieceCount, helping, helperPace }
+    const { turn, ...direction } = readKeys()
+    turnPlayer(world.current, turn * CONTROLS.keyTurn * elapsed, 0)
+    const options = { direction, speed, range, pull, pieceCount, helping }
     for (let rest = elapsed; rest > 0; rest -= MAX_STEP_SEC) {
-      const step = stepWorld(world.current, options, Math.min(rest, MAX_STEP_SEC))
+      const step = stepWorld(world.current, { ...options, room: carryRoom(readGame()) }, Math.min(rest, MAX_STEP_SEC))
       if (step.collected.length > 0) {
         const gain = onCollect(step.collected.length)
         step.collected.forEach((place) => addBurst(place, gain, false))
       }
       step.helped.forEach((place) => addBurst(place, onHelperCollect(), true))
     }
+    const atShop = isAtShop(world.current)
+    if (atShop !== wasAtShop.current) onAtShop(atShop)
+    wasAtShop.current = atShop
+    if (atShop) onDeliver()
+    const bearing = shopBearing(world.current)
+    arrow.current.style.transform = `rotate(${bearing.angle.toFixed(2)}rad)`
+    distance.current.textContent = atShop ? '' : `${Math.round(bearing.distance)}m`
     if (world.current.player.moving && !hasMoved) setHasMoved(true)
-    scene.current?.render(world.current, { stage, range, helping, now, elapsed })
+    scene.current?.render(world.current, {
+      stage,
+      range,
+      helping,
+      glowing: game.items.glow > 0,
+      bright: game.items.lantern > 0,
+      now,
+    })
   })
 
   useEffect(() => {
@@ -89,6 +112,10 @@ export default function Field({
     frame = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(frame)
   }, [])
+
+  useEffect(() => {
+    if (warpId > 0) warpToShop(world.current)
+  }, [warpId])
 
   useEffect(() => {
     let cancelled = false
@@ -109,12 +136,13 @@ export default function Field({
     <div
       className="field"
       role="application"
-      aria-label="星空のフィールド。WASDか矢印キーで歩いて、ほしのかけらを集めます"
+      aria-label="星空のフィールド。WASDか矢印キーの上下で歩き、マウスか矢印キーの左右で向きを変えて、ほしのかけらを集めます"
       tabIndex={0}
       data-stage={stage}
       {...handlers}
     >
       <div ref={canvasHolder} className="field-canvas" />
+      <CarryStatus game={game} arrowRef={arrow} distanceRef={distance} />
       {sceneFailed && (
         <p className="field-message" role="alert">
           3Dの画面を表示できませんでした。ページを開き直すか、別のブラウザでお試しください。
@@ -122,8 +150,8 @@ export default function Field({
       )}
       {!hasMoved && !sceneFailed && (
         <p className="field-hint">
-          <span className="for-touch">ドラッグで歩いて、かけらを集めよう</span>
-          <span className="for-mouse">WASDかクリックで歩いて、かけらを集めよう</span>
+          <span className="for-touch">左側をドラッグで歩く・右側をドラッグで見回す</span>
+          <span className="for-mouse">WASDで歩く・クリックしてマウスで見回す（Escで戻る）</span>
         </p>
       )}
       {stick && (

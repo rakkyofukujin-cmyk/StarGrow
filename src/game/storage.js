@@ -1,21 +1,44 @@
-import { BLESSING, LIGHT_HAND_LEVELS, SHOOTING_STARS, SHOP_ITEMS } from './balance.js'
-import { autoBuyUnlocked, createInitialState, maxOfflineSparkles, stageForTotal } from './game.js'
+import {
+  BLESSING,
+  ITEM_MAX_SEC,
+  LIGHT_HAND_LEVELS,
+  OLD_SHOP_COSTS,
+  SHOOTING_STARS,
+  SHOP_ITEMS,
+  SKILLS,
+} from './balance.js'
+import { autoBuyUnlocked, carryCapacity, createInitialState, maxOfflineSparkles, stageForTotal } from './game.js'
 
 export const SAVE_KEY = 'stargrow.save'
-const SAVE_VERSION = 1
+const SAVE_VERSION = 2
 
 function toInteger(value, max = Number.MAX_SAFE_INTEGER) {
   return Number.isSafeInteger(value) && value > 0 ? Math.min(value, max) : 0
 }
 
+// v0.6までのショップで、なくなった商品と、スキルの上限を超えるレベルに使ったかけらの合計
+function oldShopRefund(shop) {
+  const refunds = Object.entries(OLD_SHOP_COSTS).map(([id, costs]) => {
+    const kept = SKILLS.find((skill) => skill.id === id)?.costs.length ?? 0
+    return costs.slice(kept, toInteger(shop?.[id], costs.length)).reduce((sum, cost) => sum + cost, 0)
+  })
+  return refunds.reduce((sum, refund) => sum + refund, 0)
+}
+
 // 保存済みの値をそのまま信用せず、欠けた値や壊れた値を安全な範囲に直す。
 function restoreState(data) {
-  const sparkles = toInteger(data.sparkles)
-  const totalSparkles = Math.max(sparkles, toInteger(data.totalSparkles))
+  const saved = toInteger(data.sparkles)
+  const totalSparkles = Math.max(saved, toInteger(data.totalSparkles))
+  // v0.6までのデータ（skills がない）は、ショップのレベルをスキルに移し、使えなくなるぶんを返す。
+  // 版によって値段が違ったので、返しすぎて手持ちが累計を超えることがないようにする
+  const refund = data.skills === undefined ? oldShopRefund(data.shop) : 0
+  const sparkles = Math.min(totalSparkles, saved + refund)
+  const levels = data.skills ?? data.shop
   const autoCollectOwned = data.autoCollectOwned === true
   const starHelperOwned = data.starHelperOwned === true
   // v0.3までのタップ数は、拾った個数として引き継ぐ
   const totalPieces = toInteger(data.totalPieces ?? data.totalTaps)
+  const [carriedPieces, carriedSparkles] = [toInteger(data.carriedPieces), toInteger(data.carriedSparkles)]
   const state = {
     sparkles,
     totalSparkles,
@@ -25,9 +48,11 @@ function restoreState(data) {
     totalPieces,
     // v0.4までは、累計の個数が100の倍数になるたびに加護があった
     blessingPieces: toInteger(data.blessingPieces ?? totalPieces % BLESSING.everyPieces, BLESSING.everyPieces - 1),
-    shop: Object.fromEntries(
-      SHOP_ITEMS.map(({ id, costs }) => [id, toInteger(data.shop?.[id], costs.length)]),
-    ),
+    // どちらかが欠けていたら、何も持っていないことにする
+    carriedPieces: carriedSparkles > 0 ? carriedPieces : 0,
+    carriedSparkles: carriedPieces > 0 ? carriedSparkles : 0,
+    skills: Object.fromEntries(SKILLS.map(({ id, costs }) => [id, toInteger(levels?.[id], costs.length)])),
+    items: Object.fromEntries(SHOP_ITEMS.map(({ id, max }) => [id, toInteger(data.items?.[id], max ?? ITEM_MAX_SEC)])),
     shootingStars: Object.fromEntries(
       SHOOTING_STARS.map(({ id }) => [id, toInteger(data.shootingStars?.[id])]),
     ),
@@ -44,6 +69,7 @@ function restoreState(data) {
   }
   return {
     ...state,
+    carriedPieces: Math.min(state.carriedPieces, carryCapacity(state)),
     offlineSparkles: Math.min(state.offlineSparkles, maxOfflineSparkles(state)),
     autoBuyOn: state.autoBuyOn && autoBuyUnlocked(state),
   }

@@ -1,11 +1,11 @@
-import { SHOP_ITEMS } from '../game/balance.js'
-import { autoBuyUnlocked, nextUpgradeCost, upgradeLocked } from '../game/game.js'
+import { SKILLS } from '../game/balance.js'
+import { autoBuyUnlocked, nextUpgradeCost } from '../game/game.js'
 
 const TARGETS = [
   { id: 'lightHand', name: 'ひかりの手' },
   { id: 'autoCollect', name: 'ちいさな流れ星' },
   { id: 'starHelper', name: '星の手伝い' },
-  ...SHOP_ITEMS,
+  ...SKILLS,
 ]
 
 function statusText(game) {
@@ -15,14 +15,12 @@ function statusText(game) {
   if (selected.length === 0) return '買う強化を選んでください'
   const left = selected.filter(({ id }) => nextUpgradeCost(game, id) !== null)
   if (left.length === 0) return '選んだ強化はすべて買いました'
-  if (left.every(({ id }) => upgradeLocked(game, id))) return '選んだ強化は、もとの仕組みを解放すると買えます'
   return 'ほしのかけらが貯まると、選んだ強化を買います'
 }
 
 function costText(game, id) {
   const cost = nextUpgradeCost(game, id)
-  if (cost === null) return '購入ずみ'
-  return upgradeLocked(game, id) ? '解放待ち' : `次は ${cost.toLocaleString('ja-JP')}`
+  return cost === null ? '購入ずみ' : `次は ${cost.toLocaleString('ja-JP')}`
 }
 
 export default function AutoBuy({ game, onToggle, onToggleTarget }) {

@@ -1,20 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { FIELD, LIGHT_HAND_LEVELS, STAR_HELPER } from './balance.js'
+import { CONTROLS, FIELD, LIGHT_HAND_LEVELS, SHOP, STAR_HELPER } from './balance.js'
 import {
   autoCollect,
+  carryRoom,
   collectPieces,
   createInitialState,
+  deliverPieces,
   fieldPieceCount,
   helperCollect,
-  helperPace,
   pickupRange,
   playerSpeed,
-  shopBonus,
 } from './game.js'
-import { clampToField, createWorld, stepWorld } from './world.js'
+import { clampToField, createWorld, isAtShop, shopBearing, stepWorld, turnPlayer, warpToShop } from './world.js'
 
 const STOP = { x: 0, z: 0 }
 const RIGHT = { x: 1, z: 0 }
+const FORWARD = { x: 0, z: -1 }
 const DT = 1 / 60
 
 // 毎回同じ並びになる乱数
@@ -73,12 +74,12 @@ describe('かけらの出現', () => {
 })
 
 describe('移動', () => {
-  it('1秒に speed だけ進み、向きが変わり、止まれる', () => {
+  it('1秒に speed だけ進み、止まれる', () => {
     const world = worldWith([])
     run(world, 1, { direction: RIGHT })
     expect(world.player.x).toBeCloseTo(5)
     expect(world.player.z).toBe(0)
-    expect(world.player.heading).toBeCloseTo(Math.PI / 2)
+    expect(world.player.moving).toBe(true)
     run(world, 1, {})
     expect(world.player.x).toBeCloseTo(5)
     expect(world.player.moving).toBe(false)
@@ -101,17 +102,28 @@ describe('移動', () => {
     expect(clampToField({ x: 3, z: -4 })).toEqual({ x: 3, z: -4 })
   })
 
-  it('クリックした場所まで歩いて止まる。途中で向きを入れると、そちらが優先される', () => {
-    const world = worldWith([])
-    world.target = { x: -3, z: 4 }
-    run(world, 2, {})
-    expect(world.player).toMatchObject({ x: -3, z: 4, moving: false })
-    expect(world.target).toBeNull()
+  it('見ている向きを基準に歩く', () => {
+    // 右を向くと、前へ歩けば右（+x）へ、右へ歩けば手前（+z）へ進む
+    const forward = worldWith([])
+    turnPlayer(forward, Math.PI / 2, 0)
+    run(forward, 1, { direction: FORWARD })
+    expect(forward.player.x).toBeCloseTo(5)
+    expect(forward.player.z).toBeCloseTo(0)
+    const sideways = worldWith([])
+    turnPlayer(sideways, Math.PI / 2, 0)
+    run(sideways, 1, { direction: RIGHT })
+    expect(sideways.player.x).toBeCloseTo(0)
+    expect(sideways.player.z).toBeCloseTo(5)
+  })
 
-    world.target = { x: -10, z: 4 }
-    run(world, 0.5, { direction: RIGHT })
-    expect(world.target).toBeNull()
-    expect(world.player.x).toBeGreaterThan(-3)
+  it('上下は真上や真下の手前までしか向けず、歩く速さには影響しない', () => {
+    const world = worldWith([])
+    turnPlayer(world, 0, 9)
+    expect(world.player.pitch).toBe(CONTROLS.maxPitch)
+    run(world, 1, { direction: FORWARD })
+    expect(world.player.z).toBeCloseTo(-5)
+    turnPlayer(world, 0, -99)
+    expect(world.player.pitch).toBe(-CONTROLS.maxPitch)
   })
 })
 
@@ -145,14 +157,56 @@ describe('かけらを拾う', () => {
   })
 })
 
-describe('ショップで増えるしくみ', () => {
-  it('引き寄せの距離があると、歩いている間だけ、範囲の外のかけらも拾える', () => {
+describe('ショップの場所', () => {
+  it('はじめは離れていて、近づくと納品できる範囲に入る。方向と距離もわかる', () => {
+    const world = worldWith([])
+    expect(isAtShop(world)).toBe(false)
+    const { distance, angle } = shopBearing(world)
+    expect(distance).toBeCloseTo(Math.hypot(SHOP.x, SHOP.z))
+    turnPlayer(world, angle, 0)
+    expect(shopBearing(world).angle).toBeCloseTo(0)
+    run(world, 1.3, { direction: FORWARD })
+    expect(isAtShop(world)).toBe(true)
+    // 建物の中には入れない
+    run(world, 5, { direction: FORWARD })
+    expect(shopBearing(world).distance).toBeGreaterThanOrEqual(SHOP.bodyRadius - 1e-6)
+  })
+
+  it('ワープすると、ショップの前で、ショップを向いて立つ', () => {
+    const world = worldWith([])
+    Object.assign(world.player, { x: -12, z: 5, yaw: 2, pitch: 1 })
+    warpToShop(world)
+    expect(isAtShop(world)).toBe(true)
+    expect(shopBearing(world).distance).toBeGreaterThan(SHOP.bodyRadius)
+    expect(shopBearing(world).angle).toBeCloseTo(0)
+  })
+
+  it('納品できる範囲の中には、かけらが現れない', () => {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      for (const { x, z } of createWorld(seeded(seed)).pieces) {
+        expect(Math.hypot(x - SHOP.x, z - SHOP.z)).toBeGreaterThan(SHOP.reach)
+      }
+    }
+  })
+})
+
+describe('持てる数', () => {
+  it('いっぱいのときは近づいても拾わず、かけらはその場に残る', () => {
+    const world = worldWith([[2, 0], [2.2, 0], [2.4, 0]])
+    expect(run(world, 0.5, { direction: RIGHT, room: 0, pull: 3 }).collected).toBe(0)
+    expect(world.pieces.map(({ x }) => x)).toEqual([2, 2.2, 2.4])
+    expect(stepWorld(world, options({ room: 2 }), DT).collected).toHaveLength(2)
+    expect(world.pieces.filter(({ hiddenSec }) => hiddenSec === 0)).toHaveLength(1)
+  })
+})
+
+describe('スキルとアイテムで増えるしくみ', () => {
+  it('引き寄せの距離があると、範囲の外のかけらも拾える', () => {
     const aside = [[5, 2]]
     expect(run(worldWith(aside), 1.5, { direction: RIGHT }).collected).toBe(0)
     expect(run(worldWith(aside), 1.5, { direction: RIGHT, pull: 2 }).collected).toBe(1)
-    const still = worldWith([[2, 0]])
-    expect(run(still, 5, { pull: 2 }).collected).toBe(0)
-    expect(still.pieces[0]).toMatchObject({ x: 2, z: 0 })
+    expect(run(worldWith([[3, 0]]), 1, { pull: 2 }).collected).toBe(1)
+    expect(run(worldWith([[5, 0]]), 1, { pull: 2 }).collected).toBe(0)
   })
 
   it('かけらの数が増えると、いまあるかけらはそのままで、足りないぶんだけ新しく現れる', () => {
@@ -186,62 +240,51 @@ describe('星の手伝い', () => {
 })
 
 describe('遊びごたえ', () => {
-  // 近いかけらへ順に歩いていく遊び方を1分続け、1秒あたりに集まる量を測る
+  // 近いかけらへ順に歩き、いっぱいになったらショップへ納品しに行く遊び方を続け、1秒あたりの量を測る。
+  // 1分では納品が数回しかなく、最後に持っているぶんで大きくぶれるので、10分続ける
+  const SECONDS = 600
   function manualPerSecond(state) {
     const world = createWorld(seeded(5))
     const random = seeded(6)
     let now = state
-    for (let i = 0; i < 3600; i += 1) {
+    for (let i = 0; i < SECONDS * 60; i += 1) {
       const { player, pieces } = world
-      const [nearest] = pieces
-        .filter(({ hiddenSec }) => hiddenSec === 0)
-        .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))
-      world.target = nearest ? { x: nearest.x, z: nearest.z } : null
-      const values = options({ speed: playerSpeed(state), range: pickupRange(state), pull: shopBonus(state, 'pull'), pieceCount: fieldPieceCount(state) })
-      now = collectPieces(now, stepWorld(world, values, DT, random).collected.length)
+      const distance = ({ x, z }) => Math.hypot(x - player.x, z - player.z)
+      const [nearest] = pieces.filter(({ hiddenSec }) => hiddenSec === 0).sort((a, b) => distance(a) - distance(b))
+      const goal = carryRoom(now) === 0 ? SHOP : nearest
+      const rest = goal ? distance(goal) : 0
+      const direction = rest > 0 ? { x: (goal.x - player.x) / rest, z: (goal.z - player.z) / rest } : STOP
+      const values = { direction, speed: playerSpeed(state), range: pickupRange(state), pieceCount: fieldPieceCount(state), room: carryRoom(now) }
+      now = collectPieces(now, stepWorld(world, options(values), DT, random).collected.length)
+      if (isAtShop(world)) now = deliverPieces(now)
     }
-    return (now.sparkles - state.sparkles) / 60
+    return (now.sparkles - state.sparkles) / SECONDS
   }
 
   function automaticPerSecond(state) {
-    const { helped } = run(createWorld(seeded(5)), 60, { helping: true, helperPace: helperPace(state) })
+    const { helped } = run(createWorld(seeded(5)), 60, { helping: true })
     expect(helped).toBeGreaterThan(10)
     return (helped * helperCollect(state).sparkles) / 60 + autoCollect(state).sparkles
   }
 
   it.each(LIGHT_HAND_LEVELS.map((_, level) => level))(
-    'ひかりの手Lv%iで、自動を全部合わせたより、歩いて集めるほうが速い',
+    'ひかりの手Lv%iで、自動を全部合わせたより、歩いて集めて納品するほうが速い',
     (lightHandLevel) => {
       const base = createInitialState()
       const state = { ...base, lightHandLevel, starHelperOn: true, autoCollectOn: true }
       expect(manualPerSecond(state)).toBeGreaterThan(automaticPerSecond(state))
-      // 自動の商品だけを最大まで買い、歩くための商品をひとつも買っていないとき。
-      // かけら1個あたりの量が1のままだと、自動の量の下限（1）が効いて逆転しうるので除く
-      if (lightHandLevel === 0) return
-      const boosted = { ...state, shop: { ...base.shop, autoBoost: 10, helperBoost: 10, helperGain: 10 } }
-      expect(manualPerSecond(boosted)).toBeGreaterThan(automaticPerSecond(boosted))
     },
   )
-
-  it('つばさのお守りを買うと、星の手伝いが1分に拾う個数が増える', () => {
-    const helped = (helperBoost) => {
-      const state = { ...createInitialState(), shop: { ...createInitialState().shop, helperBoost } }
-      return run(createWorld(seeded(5)), 60, { helping: true, helperPace: helperPace(state) }).helped
-    }
-    expect(helped(1)).toBeGreaterThan(helped(0))
-    expect(helped(5)).toBeGreaterThan(helped(0) * 1.6)
-    expect(helped(10)).toBeGreaterThan(helped(5))
-  })
 
   it.each([
     ['speed', 1.2],
     ['range', 1.2],
     ['bag', 1.2],
-    ['pull', 1.1],
-    ['fieldPieces', 1.1],
-  ])('ショップの %s を最大まで買うと、1分に集まる量が%f倍より多くなる', (id, times) => {
+    ['carry', 1.05],
+    ['fieldPieces', 1.02],
+  ])('スキルの %s を最大まで買うと、集まる量が%f倍より多くなる', (id, times) => {
     const base = createInitialState()
-    const bought = { ...base, shop: { ...base.shop, [id]: 10 } }
+    const bought = { ...base, skills: { ...base.skills, [id]: 5 } }
     expect(manualPerSecond(bought)).toBeGreaterThan(manualPerSecond(base) * times)
   })
 })

@@ -59,5 +59,8 @@ export function useGame() {
     return () => document.removeEventListener('visibilitychange', handleVisibility)
   }, [])
 
-  return { game, saveFailed, update }
+  // 再描画を待たずに、いまの状態を読む
+  const read = () => latest.current
+
+  return { game, saveFailed, read, update }
 }

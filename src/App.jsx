@@ -10,6 +10,7 @@ import LightHand from './components/LightHand.jsx'
 import NightSky from './components/NightSky.jsx'
 import OfflineReward from './components/OfflineReward.jsx'
 import Shop from './components/Shop.jsx'
+import Skills from './components/Skills.jsx'
 import ShootingStars from './components/ShootingStars.jsx'
 import StageStatus from './components/StageStatus.jsx'
 import StarHelper from './components/StarHelper.jsx'
@@ -19,19 +20,23 @@ import {
   autoCollect,
   buyAutoCollect,
   buyLightHand,
-  buyShopItem,
+  buyItem,
+  buySkill,
   buyStarHelper,
   catchShootingStar,
   claimOffline,
   collectPieces,
+  consumeItem,
+  deliverPieces,
   fieldPieceCount,
   gainPerPiece,
   helperCollect,
-  helperPace,
+  magnetPull,
   offlineMaxMs,
   pickupRange,
   playerSpeed,
-  shopBonus,
+  tickItems,
+  activeEffects,
   toggleAutoBuy,
   toggleAutoBuyTarget,
   toggleAutoCollect,
@@ -43,16 +48,21 @@ import { useTemporary } from './useTemporary.js'
 const CELEBRATION_MS = 2600
 const BLESSING_MS = 2000
 const CATCH_MS = 1600
+const DELIVERY_MS = 1600
 
 export default function App() {
-  const { game, saveFailed, update } = useGame()
+  const { game, saveFailed, read, update } = useGame()
   const [celebratedStage, celebrate] = useTemporary(CELEBRATION_MS)
   const [blessing, showBlessing] = useTemporary(BLESSING_MS)
   const [caught, showCaught] = useTemporary(CATCH_MS)
+  const [delivered, showDelivered] = useTemporary(DELIVERY_MS)
   const [bookOpen, setBookOpen] = useState(false)
   const [shopOpen, setShopOpen] = useState(false)
+  const [skillsOpen, setSkillsOpen] = useState(false)
+  const [atShop, setAtShop] = useState(false)
+  const [warpId, setWarpId] = useState(0)
 
-  // ほしのかけらを集める操作。段階が上がったらお祝いし、集めた量と変更前後の状態を返す
+  // 使えるほしのかけらが増える操作。段階が上がったらお祝いし、集めた量と変更前後の状態を返す
   function collect(change) {
     const { before, after } = update(change)
     if (after.stage > before.stage) celebrate(after.stage)
@@ -61,10 +71,21 @@ export default function App() {
 
   // かけら1個あたりの量を返す（数字のポップに使う）。加護のぶんは別に表示する
   function handleCollect(count) {
-    const { before, after, gain } = collect((state) => collectPieces(state, count))
+    const { before, after } = update((state) => collectPieces(state, count))
     const perPiece = gainPerPiece(before)
-    if (gain > perPiece * count) showBlessing({ id: after.totalPieces, bonus: gain - perPiece * count })
+    const bonus = after.carriedSparkles - before.carriedSparkles - perPiece * (after.carriedPieces - before.carriedPieces)
+    if (bonus > 0) showBlessing({ id: after.totalPieces, bonus })
     return perPiece
+  }
+
+  function handleDeliver() {
+    const { before, after, gain } = collect(deliverPieces)
+    if (gain > 0) showDelivered({ id: after.totalSparkles, count: before.carriedPieces, gain })
+  }
+
+  function handleWarp() {
+    const { before, after } = update((state) => consumeItem(state, 'warp'))
+    if (after !== before) setWarpId((id) => id + 1)
   }
 
   function handleCatch(type, position) {
@@ -87,7 +108,29 @@ export default function App() {
   }, [game.autoBuyOn])
 
   const hasOfflineReward = game.offlineSparkles > 0
-  const dialogOpen = bookOpen || shopOpen || hasOfflineReward
+  const dialogOpen = bookOpen || shopOpen || skillsOpen || hasOfflineReward
+
+  // 効いているアイテムの残り時間。図鑑やショップなどを開いて止まっている間は減らない
+  const ticking = activeEffects(game).length > 0 && !dialogOpen
+  const handleTick = useEffectEvent(() => update(tickItems))
+  useEffect(() => {
+    if (!ticking) return undefined
+    const timer = setInterval(() => handleTick(), 1000)
+    return () => clearInterval(timer)
+  }, [ticking])
+
+  // カーソルを消して遊んでいる間も使えるように、キーボードでも操作できるようにする
+  const handleShortcut = useEffectEvent((event) => {
+    if (dialogOpen || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.code === 'KeyE' && atShop) setShopOpen(true)
+    if (event.code === 'KeyQ') setSkillsOpen(true)
+    if (event.code === 'KeyR') handleWarp()
+  })
+  useEffect(() => {
+    const listener = (event) => handleShortcut(event)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [])
 
   return (
     <div className="app">
@@ -102,25 +145,46 @@ export default function App() {
       <main className="main">
         <div className="field-area">
           <Field
-            stage={game.stage}
+            game={game}
+            readGame={read}
             speed={playerSpeed(game)}
             range={pickupRange(game)}
-            pull={shopBonus(game, 'pull')}
+            pull={magnetPull(game)}
             pieceCount={fieldPieceCount(game)}
-            helping={game.starHelperOn}
-            helperPace={helperPace(game)}
+            warpId={warpId}
             inputDisabled={dialogOpen}
             onCollect={handleCollect}
             onHelperCollect={() => collect(helperCollect).gain}
+            onAtShop={setAtShop}
+            onDeliver={handleDeliver}
           />
           <nav className="field-menu" aria-label="メニュー">
             <button type="button" className="menu-button" onClick={() => setBookOpen(true)}>
               図鑑
             </button>
-            <button type="button" className="menu-button" onClick={() => setShopOpen(true)}>
-              ショップ
+            <button type="button" className="menu-button" onClick={() => setSkillsOpen(true)}>
+              スキル
             </button>
           </nav>
+          <div className="field-actions">
+            {game.items.warp > 0 && !atShop && (
+              <button type="button" className="menu-button" onClick={handleWarp}>
+                ワープの星を使う（{game.items.warp}）<kbd aria-hidden="true">R</kbd>
+              </button>
+            )}
+            {atShop && (
+              <button type="button" className="menu-button shop-button" onClick={() => setShopOpen(true)}>
+                ショップで買い物<kbd aria-hidden="true">E</kbd>
+              </button>
+            )}
+          </div>
+          <div aria-live="polite">
+            {delivered && (
+              <p key={delivered.id} className="delivery" data-testid="delivery">
+                {delivered.count}個を納品<strong>+{delivered.gain.toLocaleString('ja-JP')}</strong>
+              </p>
+            )}
+          </div>
         </div>
         <div className="panels">
           <StageStatus game={game} />
@@ -148,13 +212,20 @@ export default function App() {
           </p>
         )}
       </main>
-      {/* 図鑑やショップ、おやすみ進行の表示を見ている間は、気づかずに見逃さないよう流れ星を止める */}
-      {!dialogOpen && <ShootingStars game={game} onCatch={handleCatch} />}
+      {/* 図鑑やショップ、スキル、おやすみ進行の表示を見ている間は、気づかずに見逃さないよう流れ星を止める */}
+      {!dialogOpen && <ShootingStars game={game} onCatch={handleCatch} onWhistled={() => update((state) => consumeItem(state, 'whistle'))} />}
       {bookOpen && <Book shootingStars={game.shootingStars} onClose={() => setBookOpen(false)} />}
+      {skillsOpen && (
+        <Skills
+          game={game}
+          onBuy={(id) => update((state) => buySkill(state, id))}
+          onClose={() => setSkillsOpen(false)}
+        />
+      )}
       {shopOpen && (
         <Shop
           game={game}
-          onBuy={(id) => update((state) => buyShopItem(state, id))}
+          onBuy={(id) => update((state) => buyItem(state, id))}
           onClose={() => setShopOpen(false)}
         />
       )}
