@@ -46,4 +46,4 @@ export const AUTO_BUY = { intervalMs: 1000 }
 
 // おやすみ進行。離れていた時間1秒につき perSecond、最大 maxMs ぶんまで貯まる。
 // minMs より短い離席（再読み込みなど）は数えない。
-export const OFFLINE = { perSecond: 1, minMs: 30_000, maxMs: 8 * 60 * 60 * 1000 }
+export const OFFLINE = { perSecond: 0.1, minMs: 30_000, maxMs: 2 * 60 * 60 * 1000 }

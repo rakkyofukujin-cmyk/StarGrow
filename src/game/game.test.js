@@ -364,10 +364,10 @@ describe('おやすみ進行', () => {
 
   it.each([
     [29_999, 0],
-    [30_000, 30],
-    [HOUR, 3600],
-    [8 * HOUR, 28_800],
-    [100 * HOUR, 28_800],
+    [30_000, 3],
+    [HOUR, 360],
+    [2 * HOUR, 720],
+    [100 * HOUR, 720],
     [-HOUR, 0],
   ])('%iミリ秒離れていると%iきらめき貯まる', (elapsed, sparkles) => {
     const state = stateWith({ savedAt, sparkles: 5, totalSparkles: 5 })
@@ -385,8 +385,8 @@ describe('おやすみ進行', () => {
 
   it('受け取り前にまた離れると、上限まで足される', () => {
     const state = stateWith({ savedAt, offlineSparkles: 100 })
-    expect(accrueOffline(state, savedAt + HOUR).offlineSparkles).toBe(3700)
-    expect(accrueOffline(state, savedAt + 8 * HOUR).offlineSparkles).toBe(28_800)
+    expect(accrueOffline(state, savedAt + HOUR).offlineSparkles).toBe(460)
+    expect(accrueOffline(state, savedAt + 2 * HOUR).offlineSparkles).toBe(720)
   })
 
   it('受け取ると手持ちと累計に入って星が育ち、二重には受け取れない', () => {

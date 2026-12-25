@@ -97,7 +97,7 @@ describe('セーブ／ロード', () => {
     expect(loadGame(storageWith(raw))).toEqual({
       ...createInitialState(),
       autoBuyTargets: { lightHand: false, autoCollect: false, starHelper: true },
-      offlineSparkles: 28_800,
+      offlineSparkles: 720,
     })
   })
 

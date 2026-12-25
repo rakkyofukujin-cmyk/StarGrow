@@ -130,30 +130,30 @@ test('閉じていた時間ぶんのきらめきを受け取れて、星が育�
   await startFrom(page, { sparkles: 10, totalSparkles: 10, stage: 1, lightHandLevel: 0 })
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await closeAndReopen(page, HOUR / 2)
-  await expect(page.getByTestId('offline-message')).toHaveText('おやすみ中に1,800きらめきが貯まりました')
+  await expect(page.getByTestId('offline-message')).toHaveText('おやすみ中に180きらめきが貯まりました')
   await expect(sparkles(page)).toHaveText('10')
 
   // 受け取る前に再読み込みしても、なくならず、増えもしない
   await page.reload()
-  await expect(page.getByTestId('offline-message')).toContainText('1,800きらめき')
+  await expect(page.getByTestId('offline-message')).toContainText('180きらめき')
   await claimButton(page).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(sparkles(page)).toHaveText('1,810')
-  await expect(page.getByTestId('celebration')).toContainText('大きな星')
+  await expect(sparkles(page)).toHaveText('190')
+  await expect(page.getByTestId('celebration')).toContainText('ちび星')
 
   await page.reload()
-  await expect(sparkles(page)).toHaveText('1,810')
+  await expect(sparkles(page)).toHaveText('190')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('おやすみ進行は8時間ぶんまでで、星は弱らない。Escキーで閉じても受け取れる', async ({ page }) => {
+test('おやすみ進行は2時間ぶんまでで、星は弱らない。Escキーで閉じても受け取れる', async ({ page }) => {
   await startFrom(page, { sparkles: 0, totalSparkles: 3000, stage: 5, lightHandLevel: 3 })
   await closeAndReopen(page, 72 * HOUR)
-  await expect(page.getByTestId('offline-message')).toContainText('28,800きらめき')
+  await expect(page.getByTestId('offline-message')).toContainText('720きらめき')
   await expect(page.getByTestId('stage-level')).toHaveText('段階 5 / 5')
   await page.keyboard.press('Escape')
-  await expect(sparkles(page)).toHaveText('28,800')
-  expect(await readSave(page)).toMatchObject({ offlineSparkles: 0, sparkles: 28_800 })
+  await expect(sparkles(page)).toHaveText('720')
+  expect(await readSave(page)).toMatchObject({ offlineSparkles: 0, sparkles: 720 })
 })
 
 test('少しの間だけ閉じても表示は出ず、保存時刻のない古いセーブデータもそのまま遊べる', async ({ page }) => {
@@ -177,9 +177,9 @@ test('別のアプリに切り替えて戻ったときも受け取れる', async
   await setHidden(page, true)
   await page.clock.setSystemTime(START.getTime() + 60_000 + HOUR)
   await setHidden(page, false)
-  await expect(page.getByTestId('offline-message')).toContainText('3,600きらめき')
+  await expect(page.getByTestId('offline-message')).toContainText('360きらめき')
   await claimButton(page).click()
-  await expect(sparkles(page)).toHaveText('3,700')
+  await expect(sparkles(page)).toHaveText('460')
 })
 
 test('裏のタブで自動収集が間引かれても、空いた時間ぶんが貯まる', async ({ page }) => {
@@ -191,7 +191,7 @@ test('裏のタブで自動収集が間引かれても、空いた時間ぶん�
     await expect.poll(async () => (await readSave(page)).sparkles).toBe(i)
   }
   await setHidden(page, false)
-  await expect(page.getByTestId('offline-message')).toContainText('120きらめき')
+  await expect(page.getByTestId('offline-message')).toContainText('12きらめき')
 })
 
 test('裏のタブとして開かれても、おやすみ進行を二重に数えない', async ({ page }) => {
@@ -200,9 +200,9 @@ test('裏のタブとして開かれても、おやすみ進行を二重に数�
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
   })
   await closeAndReopen(page, HOUR)
-  await expect(page.getByTestId('offline-message')).toContainText('3,600きらめき')
+  await expect(page.getByTestId('offline-message')).toContainText('360きらめき')
   await setHidden(page, false)
-  await expect(page.getByTestId('offline-message')).toContainText('3,600きらめき')
+  await expect(page.getByTestId('offline-message')).toContainText('360きらめき')
 })
 
 test('v0.3の画面が横にはみ出さない', async ({ page }, testInfo) => {
