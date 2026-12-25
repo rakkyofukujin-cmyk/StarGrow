@@ -1,8 +1,10 @@
 import {
   AUTO_COLLECT,
   BLESSING,
+  FIELD,
   LIGHT_HAND_LEVELS,
   OFFLINE,
+  SHOP_ITEMS,
   SHOOTING_STARS,
   SHOOTING_STAR_TIMING,
   STAGES,
@@ -10,16 +12,17 @@ import {
 } from './balance.js'
 
 // 状態の意味：
-//   sparkles       手持ちのきらめき（購入すると減る）
-//   totalSparkles  集めたきらめきの累計（減らない。成長はこちらで決まる）
+//   sparkles       手持ちのほしのかけら（購入すると減る）。v0.3までの「きらめき」と同じ項目を使い続ける
+//   totalSparkles  集めたほしのかけらの累計（減らない。成長はこちらで決まる）
 //   stage          成長段階（1〜5）
 //   lightHandLevel ひかりの手のレベル（0は未購入）
-//   totalTaps      星をタップした累計回数（星座の加護はこれで決まる）
+//   totalPieces    歩いて拾ったかけらの累計個数（星座の加護はこれで決まる。v0.3までのタップ数を引き継ぐ）
+//   shop           ショップの商品のレベル（商品のidごと。0は未購入）
 //   shootingStars  つかまえた流れ星の回数（種類のidごと。図鑑で使う）
 //   autoCollectOwned / autoCollectOn  ちいさな流れ星を解放したか／動かしているか
 //   starHelperOwned / starHelperOn    星の手伝いを解放したか／動かしているか
 //   autoBuyOn / autoBuyTargets        自動購入を動かしているか／どの強化を買うか
-//   offlineSparkles  おやすみ中に貯まり、まだ受け取っていないきらめき
+//   offlineSparkles  おやすみ中に貯まり、まだ受け取っていないほしのかけら
 //   savedAt          最後に保存した時刻（ミリ秒。0は記録なし）
 export function createInitialState() {
   return {
@@ -27,14 +30,15 @@ export function createInitialState() {
     totalSparkles: 0,
     stage: 1,
     lightHandLevel: 0,
-    totalTaps: 0,
+    totalPieces: 0,
+    shop: { speed: 0, range: 0, bag: 0 },
     shootingStars: Object.fromEntries(SHOOTING_STARS.map(({ id }) => [id, 0])),
     autoCollectOwned: false,
     autoCollectOn: false,
     starHelperOwned: false,
     starHelperOn: false,
     autoBuyOn: false,
-    autoBuyTargets: { lightHand: false, autoCollect: false, starHelper: false },
+    autoBuyTargets: { lightHand: false, autoCollect: false, starHelper: false, speed: false, range: false, bag: false },
     offlineSparkles: 0,
     savedAt: 0,
   }
@@ -44,8 +48,24 @@ export function stageForTotal(totalSparkles) {
   return STAGES.findLastIndex((stage) => totalSparkles >= stage.requiredTotal) + 1
 }
 
-export function gainPerTap(state) {
-  return LIGHT_HAND_LEVELS[state.lightHandLevel].gainPerTap
+const shopItem = (id) => SHOP_ITEMS.find((item) => item.id === id)
+
+// 商品のレベルによる伸び（未購入なら0）
+export function shopBonus(state, id) {
+  return shopItem(id).perLevel * state.shop[id]
+}
+
+// 拾ったかけら1個あたりの量
+export function gainPerPiece(state) {
+  return LIGHT_HAND_LEVELS[state.lightHandLevel].gainPerPiece + shopBonus(state, 'bag')
+}
+
+export function playerSpeed(state) {
+  return FIELD.playerSpeed * (1 + shopBonus(state, 'speed'))
+}
+
+export function pickupRange(state) {
+  return FIELD.pickupRange * (1 + shopBonus(state, 'range'))
 }
 
 function addSparkles(state, gain) {
@@ -59,16 +79,18 @@ function addSparkles(state, gain) {
   }
 }
 
-export function tapStar(state) {
-  const gain = gainPerTap(state)
-  const totalTaps = state.totalTaps + 1
-  const blessing = totalTaps % BLESSING.everyTaps === 0 ? gain * BLESSING.bonusTaps : 0
-  return addSparkles({ ...state, totalTaps }, gain + blessing)
+// 主人公が歩いて count 個のかけらを拾う
+export function collectPieces(state, count) {
+  const gain = gainPerPiece(state)
+  const totalPieces = state.totalPieces + count
+  const blessings =
+    Math.floor(totalPieces / BLESSING.everyPieces) - Math.floor(state.totalPieces / BLESSING.everyPieces)
+  return addSparkles({ ...state, totalPieces }, gain * (count + blessings * BLESSING.bonusPieces))
 }
 
-// 次の星座の加護までのタップ数
-export function tapsUntilBlessing(state) {
-  return BLESSING.everyTaps - (state.totalTaps % BLESSING.everyTaps)
+// 次の星座の加護までに拾う個数
+export function piecesUntilBlessing(state) {
+  return BLESSING.everyPieces - (state.totalPieces % BLESSING.everyPieces)
 }
 
 // 次の段階までの情報。最終段階なら null。
@@ -113,8 +135,8 @@ export function pickShootingStar(random) {
   return SHOOTING_STARS.find(({ weight }) => (rest -= weight) < 0)
 }
 
-export function catchShootingStar(state, { id, bonusTaps, minBonus }) {
-  const bonus = Math.max(minBonus, gainPerTap(state) * bonusTaps)
+export function catchShootingStar(state, { id, bonusPieces, minBonus }) {
+  const bonus = Math.max(minBonus, gainPerPiece(state) * bonusPieces)
   const shootingStars = { ...state.shootingStars, [id]: state.shootingStars[id] + 1 }
   return addSparkles({ ...state, shootingStars }, bonus)
 }
@@ -163,12 +185,31 @@ export function toggleStarHelper(state) {
 }
 
 export function helperGain(state) {
-  return Math.max(STAR_HELPER.minGain, Math.floor(gainPerTap(state) * STAR_HELPER.gainRatio))
+  return Math.max(STAR_HELPER.minGain, Math.floor(gainPerPiece(state) * STAR_HELPER.gainRatio))
 }
 
-// 星の手伝いによる1回のタップ。手で遊ぶ意味が残るよう、星座の加護のタップ数には数えない
-export function helpTap(state) {
+// 星の手伝いがかけらを1個拾う。歩いて集める意味が残るよう、星座の加護の個数には数えない
+export function helperCollect(state) {
   return state.starHelperOn ? addSparkles(state, helperGain(state)) : state
+}
+
+// 商品を次のレベルにする費用。最大レベルなら null
+export function nextShopCost(state, id) {
+  return shopItem(id).costs[state.shop[id]] ?? null
+}
+
+export function canBuyShopItem(state, id) {
+  const cost = nextShopCost(state, id)
+  return cost !== null && state.sparkles >= cost
+}
+
+export function buyShopItem(state, id) {
+  if (!canBuyShopItem(state, id)) return state
+  return {
+    ...state,
+    sparkles: state.sparkles - nextShopCost(state, id),
+    shop: { ...state.shop, [id]: state.shop[id] + 1 },
+  }
 }
 
 // 自動購入で選べる強化。cost は次のレベルの費用で、もう買うものがなければ null
@@ -176,6 +217,12 @@ const UPGRADES = {
   lightHand: { cost: (state) => nextLightHand(state)?.cost ?? null, buy: buyLightHand },
   autoCollect: { cost: (state) => (state.autoCollectOwned ? null : AUTO_COLLECT.cost), buy: buyAutoCollect },
   starHelper: { cost: (state) => (state.starHelperOwned ? null : STAR_HELPER.cost), buy: buyStarHelper },
+  ...Object.fromEntries(
+    SHOP_ITEMS.map(({ id }) => [
+      id,
+      { cost: (state) => nextShopCost(state, id), buy: (state) => buyShopItem(state, id) },
+    ]),
+  ),
 }
 
 export function nextUpgradeCost(state, id) {
@@ -184,7 +231,12 @@ export function nextUpgradeCost(state, id) {
 
 // いずれかの強化を1回買うと使えるようになる
 export function autoBuyUnlocked(state) {
-  return state.lightHandLevel > 0 || state.autoCollectOwned || state.starHelperOwned
+  return (
+    state.lightHandLevel > 0 ||
+    state.autoCollectOwned ||
+    state.starHelperOwned ||
+    Object.values(state.shop).some((level) => level > 0)
+  )
 }
 
 export function toggleAutoBuy(state) {
@@ -207,7 +259,7 @@ export function autoBuy(state) {
 
 export const MAX_OFFLINE_SPARKLES = Math.floor((OFFLINE.maxMs / 1000) * OFFLINE.perSecond)
 
-// 最後の保存から now までを離れていた時間とみなし、受け取り待ちのきらめきを貯める。
+// 最後の保存から now までを離れていた時間とみなし、受け取り待ちのほしのかけらを貯める。
 // 数えた時間を二重に貯めないよう、保存時刻も now に進める。
 // 時計が戻されていたときや、時刻の記録がない古いセーブデータでは何もしない
 export function accrueOffline(state, now) {

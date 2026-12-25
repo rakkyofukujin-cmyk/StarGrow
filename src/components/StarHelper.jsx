@@ -10,17 +10,17 @@ export default function StarHelper({ game, onBuy, onToggle }) {
       <div className="panel-title">
         <h2>星の手伝い</h2>
         {owned && (
-          <button type="button" className="switch" role="switch" aria-label="自動タップ" aria-checked={on} onClick={onToggle}>
+          <button type="button" className="switch" role="switch" aria-label="自動で拾う" aria-checked={on} onClick={onToggle}>
             {on ? 'オン' : 'オフ'}
           </button>
         )}
       </div>
       <p>
-        {STAR_HELPER.intervalMs / 1000}秒に1回 自動でタップして {helperGain(game)} きらめき（
+        小さな星がかけらを拾いに行く。1個 ＝ {helperGain(game)}（
         <span data-testid="star-helper-status">{status}</span>）
       </p>
       <button type="button" className="buy-button" disabled={!canBuyStarHelper(game)} onClick={onBuy}>
-        {owned ? '解放ずみ' : `${STAR_HELPER.cost.toLocaleString('ja-JP')} きらめきで解放する`}
+        {owned ? '解放ずみ' : `${STAR_HELPER.cost.toLocaleString('ja-JP')} かけらで解放する`}
       </button>
     </section>
   )

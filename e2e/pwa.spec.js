@@ -2,10 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { ONE_PIECE, SAVE_KEY, collectOne, placePieces, sparkles } from './helpers.js'
 
 const DIST = join(import.meta.dirname, '../dist')
 const BASE = '/StarGrow/'
-const SAVE_KEY = 'stargrow.save'
 const TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -14,9 +14,6 @@ const TYPES = {
   '.png': 'image/png',
   '.webmanifest': 'application/manifest+json',
 }
-
-const star = (page) => page.getByRole('button', { name: '星をタップ' })
-const sparkles = (page) => page.getByTestId('sparkles')
 
 // GitHub Pagesと同じ /StarGrow/ の下でビルド結果を配る。止めれば本当のオフラインになる
 let site
@@ -105,9 +102,10 @@ test('Chromeがインストールできるアプリと判定する', async ({ pa
   expect(installabilityErrors.filter(({ errorId }) => errorId !== 'in-incognito')).toEqual([])
 })
 
-test('初回読み込みのあとは、オフラインでも起動して遊べて、進み具合も残る', async ({ page, context }) => {
+test('初回読み込みのあとは、オフラインでも起動して遊べて、進み具合も残る', async ({ page, context, hasTouch }) => {
+  await placePieces(page, ONE_PIECE)
   expect(await openAndWaitForServiceWorker(page)).toEqual({ scope: site.url, script: `${site.url}sw.js` })
-  await star(page).click()
+  await collectOne(page, hasTouch)
   await expect(sparkles(page)).toHaveText('1')
 
   await site.stop()
@@ -115,12 +113,13 @@ test('初回読み込みのあとは、オフラインでも起動して遊べ�
 
   await page.reload()
   await expect(sparkles(page)).toHaveText('1')
-  await star(page).click()
+  await collectOne(page, hasTouch)
   await expect(sparkles(page)).toHaveText('2')
 
   // アプリを閉じて開き直す
   await page.close()
   const reopened = await context.newPage()
+  await placePieces(reopened, ONE_PIECE)
   const errors = []
   reopened.on('pageerror', (error) => errors.push(error.message))
   reopened.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
@@ -130,17 +129,20 @@ test('初回読み込みのあとは、オフラインでも起動して遊べ�
   }
   // CSSも読み込まれている
   await expect(reopened.locator('.app')).toHaveCSS('display', 'flex')
-  await star(reopened).click()
+  // あとから読み込む3D描画も、オフラインで使える
+  await expect(reopened.locator('.field canvas')).toBeVisible()
+  await collectOne(reopened, hasTouch)
   await expect(sparkles(reopened)).toHaveText('3')
   expect(errors.filter((text) => !text.includes('sw.js'))).toEqual([])
 })
 
-test('新しい版が出ると開き直したときに切り替わり、セーブデータは残る', async ({ page, context }) => {
+test('新しい版が出ると開き直したときに切り替わり、セーブデータは残る', async ({ page, context, hasTouch }) => {
+  await placePieces(page, ONE_PIECE)
   await openAndWaitForServiceWorker(page)
   // Service Workerが画面を受け持つのは、2回目に開いたときから
   await page.reload()
   expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
-  await star(page).click()
+  await collectOne(page, hasTouch)
   const save = await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY)
   await page.evaluate(() => caches.open('another-project'))
   const [oldCache] = await page.evaluate(async () => (await caches.keys()).filter((name) => name.startsWith('stargrow-')))

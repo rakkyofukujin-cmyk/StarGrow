@@ -1,4 +1,4 @@
-import { LIGHT_HAND_LEVELS, SHOOTING_STARS, STAGES } from './balance.js'
+import { LIGHT_HAND_LEVELS, SHOOTING_STARS, SHOP_ITEMS, STAGES } from './balance.js'
 import { MAX_OFFLINE_SPARKLES, autoBuyUnlocked, createInitialState, stageForTotal } from './game.js'
 
 export const SAVE_KEY = 'stargrow.save'
@@ -19,7 +19,11 @@ function restoreState(data) {
     totalSparkles,
     stage: Math.max(toInteger(data.stage, STAGES.length), stageForTotal(totalSparkles)),
     lightHandLevel: toInteger(data.lightHandLevel, LIGHT_HAND_LEVELS.length - 1),
-    totalTaps: toInteger(data.totalTaps),
+    // v0.3までのタップ数は、拾った個数として引き継ぐ
+    totalPieces: toInteger(data.totalPieces ?? data.totalTaps),
+    shop: Object.fromEntries(
+      SHOP_ITEMS.map(({ id, costs }) => [id, toInteger(data.shop?.[id], costs.length)]),
+    ),
     shootingStars: Object.fromEntries(
       SHOOTING_STARS.map(({ id }) => [id, toInteger(data.shootingStars?.[id])]),
     ),

@@ -5,7 +5,7 @@ import { SAVE_KEY, loadGame, saveGame, stampSave } from './game/storage.js'
 export function useGame() {
   const [game, setGame] = useState(loadGame)
   const [saveFailed, setSaveFailed] = useState(false)
-  // 連打で再描画が間に合わなくても、常に最新の状態から計算する
+  // 続けて集めて再描画が間に合わなくても、常に最新の状態から計算する
   const latest = useRef(game)
 
   // 別のタブで進んだ内容を取り込む。自動収集が古い内容で上書きしてしまうのを防ぐ

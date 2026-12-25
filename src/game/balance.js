@@ -1,6 +1,6 @@
-// ゲームバランスの数値はすべてこのファイルで調整する（v0.3時点では仮の値）。
+// ゲームバランスの数値はすべてこのファイルで調整する（v0.4時点では仮の値）。
 
-// 成長段階。requiredTotal は、その段階になるのに必要な「きらめき」の累計。
+// 成長段階。requiredTotal は、その段階になるのに必要な「ほしのかけら」の累計。
 export const STAGES = [
   { name: '星のたね', requiredTotal: 0 },
   { name: 'ちび星', requiredTotal: 50 },
@@ -10,36 +10,59 @@ export const STAGES = [
 ]
 
 // ひかりの手。添字がレベル（0は未購入）。
-// cost はそのレベルにする費用、gainPerTap は1タップの獲得量。
+// cost はそのレベルにする費用、gainPerPiece は拾ったかけら1個あたりの量。
 export const LIGHT_HAND_LEVELS = [
-  { cost: 0, gainPerTap: 1 },
-  { cost: 50, gainPerTap: 2 },
-  { cost: 200, gainPerTap: 4 },
-  { cost: 800, gainPerTap: 8 },
+  { cost: 0, gainPerPiece: 1 },
+  { cost: 50, gainPerPiece: 2 },
+  { cost: 200, gainPerPiece: 4 },
+  { cost: 800, gainPerPiece: 8 },
 ]
 
 // 流れ星イベント。待ち時間は minDelayMs〜maxDelayMs のランダム、visibleMs のあいだ画面を流れる。
 export const SHOOTING_STAR_TIMING = { minDelayMs: 20_000, maxDelayMs: 60_000, visibleMs: 3_000 }
 
 // 流れ星の種類。weight は出やすさの比率。
-// ボーナスは「1タップの獲得量 × bonusTaps」。minBonus より少なければ minBonus になる。
+// ボーナスは「かけら1個あたりの量 × bonusPieces」。minBonus より少なければ minBonus になる。
 // id はセーブデータに記録されるので変えないこと。
 export const SHOOTING_STARS = [
-  { id: 'small', name: '小さな流れ星', weight: 60, bonusTaps: 10, minBonus: 20 },
-  { id: 'large', name: '大きな流れ星', weight: 30, bonusTaps: 20, minBonus: 40 },
-  { id: 'gold', name: '金の流れ星', weight: 10, bonusTaps: 50, minBonus: 100 },
+  { id: 'small', name: '小さな流れ星', weight: 60, bonusPieces: 10, minBonus: 20 },
+  { id: 'large', name: '大きな流れ星', weight: 30, bonusPieces: 20, minBonus: 40 },
+  { id: 'gold', name: '金の流れ星', weight: 10, bonusPieces: 50, minBonus: 100 },
 ]
 
 // ちいさな流れ星（自動収集）。量は固定で、ひかりの手では増えない。
-// 手でタップするほうが必ず速いよう、perSecond は控えめに保つ。
+// 歩いて集めるほうが速いよう、perSecond は控えめに保つ。
 export const AUTO_COLLECT = { cost: 500, perSecond: 1 }
 
-// 星座の加護。累計タップ数が everyTaps の倍数になるたびに「1タップの獲得量 × bonusTaps」がもらえる。
-export const BLESSING = { everyTaps: 100, bonusTaps: 10 }
+// 星座の加護。歩いて拾った個数が everyPieces の倍数になるたびに「かけら1個あたりの量 × bonusPieces」がもらえる。
+export const BLESSING = { everyPieces: 100, bonusPieces: 10 }
 
-// 星の手伝い（自動タップ）。intervalMs ごとに「1タップの獲得量 × gainRatio」（端数切り捨て、最低 minGain）が集まる。
-// 手でタップするほうが必ず速いよう、間隔は長め、獲得量は少なめに保つ。
-export const STAR_HELPER = { cost: 2000, intervalMs: 2000, gainRatio: 0.5, minGain: 1 }
+// 星の手伝い。小さな星が近くのかけらへ飛んでいって、ひとつずつ拾う。
+// 1個の量は「かけら1個あたりの量 × gainRatio」（端数切り捨て、最低 minGain）。
+// 歩いて集めるほうが速いよう、動きはゆっくり（speed）、拾うたびに restSec 休む。
+export const STAR_HELPER = { cost: 2000, speed: 2.5, reach: 0.4, restSec: 0.8, gainRatio: 0.5, minGain: 1 }
+
+// 3Dフィールド。長さの単位は、主人公の背の高さがおよそ1.5になる大きさ。
+//   radius 歩ける範囲の半径 / pieceCount かけらの数 / respawnSec 拾われたかけらが別の場所に現れるまでの秒数
+//   minSpawnDistance 主人公のすぐそばには現れないための距離
+//   playerSpeed 1秒に進む距離 / pickupRange かけらを拾える距離（どちらもショップで伸びる）
+export const FIELD = {
+  radius: 16,
+  pieceCount: 45,
+  respawnSec: 1,
+  minSpawnDistance: 4,
+  playerSpeed: 5,
+  pickupRange: 1.2,
+}
+
+// ショップの商品。costs[n] はレベル n+1 にする費用で、要素の数が最大レベル。
+// perLevel は1レベルごとの伸び（speed と range は割合、bag はかけら1個あたりの量）。
+// id はセーブデータに記録されるので変えないこと。
+export const SHOP_ITEMS = [
+  { id: 'speed', name: 'すばやい足', perLevel: 0.1, costs: [100, 300, 800, 2000, 5000] },
+  { id: 'range', name: 'ひろい手', perLevel: 0.2, costs: [150, 400, 1000, 2500, 6000] },
+  { id: 'bag', name: 'かがやく袋', perLevel: 1, costs: [200, 500, 1200, 3000, 7000] },
+]
 
 // 自動購入。intervalMs ごとに、選んだ強化をひとつまで買う。
 export const AUTO_BUY = { intervalMs: 1000 }

@@ -23,14 +23,15 @@ describe('セーブ／ロード', () => {
       totalSparkles: 262,
       stage: 3,
       lightHandLevel: 2,
-      totalTaps: 123,
+      totalPieces: 123,
+      shop: { speed: 5, range: 0, bag: 2 },
       shootingStars: { small: 4, large: 2, gold: 1 },
       autoCollectOwned: true,
       autoCollectOn: false,
       starHelperOwned: true,
       starHelperOn: false,
       autoBuyOn: true,
-      autoBuyTargets: { lightHand: true, autoCollect: false, starHelper: true },
+      autoBuyTargets: { lightHand: true, autoCollect: false, starHelper: true, speed: false, range: true, bag: false },
       offlineSparkles: 34,
       savedAt: 1_800_000_000_000,
     }
@@ -53,14 +54,15 @@ describe('セーブ／ロード', () => {
       totalSparkles: 250,
       stage: 5,
       lightHandLevel: 0,
-      totalTaps: 0,
+      totalPieces: 0,
+      shop: { speed: 0, range: 0, bag: 0 },
       shootingStars: { small: 0, large: 0, gold: 0 },
       autoCollectOwned: false,
       autoCollectOn: false,
       starHelperOwned: false,
       starHelperOn: false,
       autoBuyOn: false,
-      autoBuyTargets: { lightHand: false, autoCollect: false, starHelper: false },
+      autoBuyTargets: { lightHand: false, autoCollect: false, starHelper: false, speed: false, range: false, bag: false },
       offlineSparkles: 0,
       savedAt: 0,
     })
@@ -96,8 +98,41 @@ describe('セーブ／ロード', () => {
     })
     expect(loadGame(storageWith(raw))).toEqual({
       ...createInitialState(),
-      autoBuyTargets: { lightHand: false, autoCollect: false, starHelper: true },
+      autoBuyTargets: { ...createInitialState().autoBuyTargets, starHelper: true },
       offlineSparkles: 720,
+    })
+  })
+
+  it('v0.3のきらめきを1:1で引き継ぎ、タップ数は拾った個数になり、ショップは未購入から始まる', () => {
+    const v03 = {
+      sparkles: 1234,
+      totalSparkles: 5678,
+      stage: 5,
+      lightHandLevel: 3,
+      shootingStars: { small: 4, large: 2, gold: 1 },
+      autoCollectOwned: true,
+      autoCollectOn: false,
+      starHelperOwned: true,
+      starHelperOn: true,
+      autoBuyOn: true,
+      offlineSparkles: 34,
+      savedAt: 1_800_000_000_000,
+    }
+    const autoBuyTargets = { lightHand: true, autoCollect: false, starHelper: true }
+    const raw = JSON.stringify({ version: 1, ...v03, totalTaps: 777, autoBuyTargets })
+    expect(loadGame(storageWith(raw))).toEqual({
+      ...v03,
+      totalPieces: 777,
+      shop: { speed: 0, range: 0, bag: 0 },
+      autoBuyTargets: { ...autoBuyTargets, speed: false, range: false, bag: false },
+    })
+  })
+
+  it('ショップの値が壊れていても安全な値に直す', () => {
+    const raw = JSON.stringify({ totalPieces: 'x', shop: { speed: 99, range: -1, bag: '3', unknown: 2 } })
+    expect(loadGame(storageWith(raw))).toEqual({
+      ...createInitialState(),
+      shop: { speed: 5, range: 0, bag: 0 },
     })
   })
 
