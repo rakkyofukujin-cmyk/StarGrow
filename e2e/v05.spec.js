@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test'
 import {
   ONE_PIECE,
+  RICH,
   buyButton,
+  buyOnce,
   catchStar,
   closeDialog,
   collectOne,
@@ -13,36 +15,21 @@ import {
   shop,
   sparkles,
   startFrom,
+  startPaused,
   waitForShootingStar,
   walkFor,
   watchErrors,
 } from './helpers.js'
 
-const RICH = { sparkles: 100_000, totalSparkles: 100_000 }
-
-async function startPaused(page, save) {
-  await page.clock.install()
-  await startFrom(page, save)
-  await page.clock.pauseAt(Date.now() + 60_000)
-}
-
-async function buyOnce(page, name, id, effect) {
-  await openShop(page)
-  await buyButton(page, name).click()
-  await expect(page.getByTestId(`shop-level-${id}`)).toHaveText('Lv 1 / 5')
-  await expect(page.getByTestId(`shop-effect-${id}`)).toHaveText(effect)
-  await closeDialog(page)
-}
-
 watchErrors(test)
 
-test('ショップに8種類のアイテムが並び、最後のアイテムまでスクロールして買える', async ({ page }) => {
+test('ショップに15種類のアイテムが並び、最後のアイテムまでスクロールして買える', async ({ page }) => {
   await startFrom(page, RICH)
   await openShop(page)
-  await expect(shop(page).getByRole('listitem')).toHaveCount(8)
+  await expect(shop(page).getByRole('listitem')).toHaveCount(15)
   await expect(page.getByRole('button', { name: 'とじる' })).toBeInViewport({ ratio: 1 })
-  await buyButton(page, 'おやすみの星').click()
-  await expect(page.getByTestId('shop-sparkles')).toHaveText('98,500')
+  await buyButton(page, '夢の砂時計').click()
+  await expect(page.getByTestId('shop-sparkles')).toHaveText('98,000')
   await expect(page.getByRole('button', { name: 'とじる' })).toBeInViewport({ ratio: 1 })
 })
 
@@ -143,7 +130,7 @@ test('v0.4のセーブデータは、かけらも強化もそのままで、段�
   await startFrom(page, {
     version: 1,
     sparkles: 1200,
-    totalSparkles: 4990,
+    totalSparkles: 5990,
     stage: 5,
     lightHandLevel: 3,
     totalPieces: 1250,
@@ -160,19 +147,19 @@ test('v0.4のセーブデータは、かけらも強化もそのままで、段�
   })
   await page.clock.pauseAt(Date.now() + 60_000)
   await expect(sparkles(page)).toHaveText('1,200')
-  await expect(page.getByTestId('stage-level')).toHaveText('段階 3 / 11')
+  await expect(page.getByTestId('stage-level')).toHaveText('段階 5 / 20')
   await expect(page.getByTestId('stage-remaining')).toContainText('あと 10 かけら')
   await expect(page.getByTestId('light-hand-level')).toHaveText('Lv 3')
   await expect(page.getByTestId('blessing-remaining')).toContainText('あと 50 個')
   await expect(page.getByRole('checkbox', { name: 'すばやい足' })).toBeChecked()
   await openShop(page)
-  await expect(page.getByTestId('shop-level-range')).toHaveText('Lv 2 / 5')
-  await expect(page.getByTestId('shop-level-bag')).toHaveText('Lv 1 / 5')
-  await expect(page.getByTestId('shop-level-compass')).toHaveText('Lv 0 / 5')
+  await expect(page.getByTestId('shop-level-range')).toHaveText('Lv 2 / 10')
+  await expect(page.getByTestId('shop-level-bag')).toHaveText('Lv 1 / 10')
+  await expect(page.getByTestId('shop-level-compass')).toHaveText('Lv 0 / 10')
   await closeDialog(page)
   // 1個16（ひかりの手 8 × かがやく袋 2倍）で、次の段階に届く
   await walkFor(page, 'right', 1000, hasTouch)
   await expect(sparkles(page)).toHaveText('1,216')
-  await expect(page.getByTestId('stage-level')).toHaveText('段階 4 / 11')
-  expect(await readSave(page)).toMatchObject({ totalSparkles: 5006, totalPieces: 1251, stage: 4 })
+  await expect(page.getByTestId('stage-level')).toHaveText('段階 6 / 20')
+  expect(await readSave(page)).toMatchObject({ totalSparkles: 6006, totalPieces: 1251, stage: 6 })
 })

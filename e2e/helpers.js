@@ -141,3 +141,22 @@ export function watchErrors(test) {
     expect(errors).toEqual([])
   })
 }
+
+// どの商品も、少なくともLv 1は買える手持ち
+export const RICH = { sparkles: 100_000, totalSparkles: 100_000 }
+
+// 時計を止めて始め、時間の進みをテストだけで決める
+export async function startPaused(page, save) {
+  await page.clock.install()
+  await startFrom(page, save)
+  await page.clock.pauseAt(Date.now() + 60_000)
+}
+
+// ショップを開き、商品をひとつ買って、効果の表示を確かめて閉じる
+export async function buyOnce(page, name, id, effect) {
+  await openShop(page)
+  await buyButton(page, name).click()
+  await expect(page.getByTestId(`shop-level-${id}`)).toHaveText('Lv 1 / 10')
+  await expect(page.getByTestId(`shop-effect-${id}`)).toHaveText(effect)
+  await closeDialog(page)
+}

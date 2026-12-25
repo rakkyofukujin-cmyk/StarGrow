@@ -21,7 +21,18 @@ function createParticles() {
 
 // 主人公が歩いて、ほしのかけらを集める3Dのフィールド。
 // 動きの計算は game/world.js、描画は scene.js（three.jsが大きいので、あとから読み込む）
-export default function Field({ stage, speed, range, helping, helperPace, inputDisabled, onCollect, onHelperCollect }) {
+export default function Field({
+  stage,
+  speed,
+  range,
+  pull,
+  pieceCount,
+  helping,
+  helperPace,
+  inputDisabled,
+  onCollect,
+  onHelperCollect,
+}) {
   const world = useRef(null)
   const canvasHolder = useRef(null)
   const scene = useRef(null)
@@ -52,9 +63,9 @@ export default function Field({ stage, speed, range, helping, helperPace, inputD
   }
 
   const handleFrame = useEffectEvent((elapsed, now) => {
-    const direction = readDirection()
+    const options = { direction: readDirection(), speed, range, pull, pieceCount, helping, helperPace }
     for (let rest = elapsed; rest > 0; rest -= MAX_STEP_SEC) {
-      const step = stepWorld(world.current, { direction, speed, range, helping, helperPace }, Math.min(rest, MAX_STEP_SEC))
+      const step = stepWorld(world.current, options, Math.min(rest, MAX_STEP_SEC))
       if (step.collected.length > 0) {
         const gain = onCollect(step.collected.length)
         step.collected.forEach((place) => addBurst(place, gain, false))

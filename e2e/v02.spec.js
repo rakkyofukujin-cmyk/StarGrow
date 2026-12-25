@@ -167,7 +167,7 @@ test('ちいさな流れ星を解放すると自動で集まり、オフで止�
 })
 
 test('自動収集で段階が上がってもお祝いが出る', async ({ page }) => {
-  await startFrom(page, { totalSparkles: 4999, stage: 3, autoCollectOwned: true, autoCollectOn: true })
+  await startFrom(page, { totalSparkles: 5999, stage: 5, autoCollectOwned: true, autoCollectOn: true })
   await expect(page.getByTestId('celebration')).toContainText('またたく星')
 })
 
@@ -213,9 +213,9 @@ test('演出が重なっても、大きな回数でも、横にはみ出さな�
   await startFrom(page, {
     sparkles: 999_999_999,
     totalSparkles: 999_999_999,
-    stage: 10,
+    stage: 19,
     lightHandLevel: 10,
-    shop: { bag: 5, starCall: 5 },
+    shop: { bag: 10, starCall: 10 },
     totalPieces: 9999999,
     shootingStars: { small: 1234567, large: 12, gold: 0 },
     autoCollectOwned: true,

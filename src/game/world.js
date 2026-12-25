@@ -69,6 +69,15 @@ function movePlayer(world, direction, step) {
   player.z = next.z
 }
 
+// 歩いている間、拾える範囲の少し外側にあるかけらを主人公へ引き寄せる。
+// 立ち止まったままでは集まらないよう、止まっている間は引き寄せない
+function pullPieces({ pieces, player }, reach, step) {
+  if (!player.moving) return
+  for (const piece of pieces) {
+    if (piece.hiddenSec === 0 && distance(piece, player) <= reach) Object.assign(piece, moveToward(piece, player, step))
+  }
+}
+
 function nearestPiece(world, from) {
   let nearest = null
   for (const piece of world.pieces) {
@@ -84,9 +93,19 @@ function take(piece) {
 
 // world を dt 秒だけ進め（書き換え）、拾ったかけらの場所を返す。
 //   direction  歩く向き（長さ1で全速力。{ x: 0, z: 0 } なら行き先へ向かうか、止まる）
+//   pull       歩いている間、拾える範囲の外側どれだけの距離まで、かけらを引き寄せるか
+//   pieceCount フィールドに出すかけらの数。足りなければ、その場で新しく出す
 //   helperPace 星の手伝いの動きの速さ（1がもとの速さ）
 //   collected  主人公が拾ったかけら / helped 星の手伝いが拾ったかけら
-export function stepWorld(world, { direction, speed, range, helping, helperPace = 1 }, dt, random = Math.random) {
+export function stepWorld(
+  world,
+  { direction, speed, range, pull = 0, pieceCount = 0, helping, helperPace = 1 },
+  dt,
+  random = Math.random,
+) {
+  while (world.pieces.length < pieceCount) {
+    world.pieces.push({ id: world.pieces.length, ...spawnPoint(world.player, random), hiddenSec: 0 })
+  }
   for (const piece of world.pieces) {
     if (piece.hiddenSec === 0) continue
     piece.hiddenSec = Math.max(0, piece.hiddenSec - dt)
@@ -94,6 +113,7 @@ export function stepWorld(world, { direction, speed, range, helping, helperPace 
   }
 
   movePlayer(world, direction, speed * dt)
+  if (pull > 0) pullPieces(world, range + pull, FIELD.pullSpeed * dt)
   const collected = world.pieces
     .filter((piece) => piece.hiddenSec === 0 && distance(piece, world.player) <= range)
     .map(take)

@@ -34,7 +34,7 @@ import {
 } from 'three'
 import { FIELD } from '../game/balance.js'
 import { clampToField } from '../game/world.js'
-import { STAGE_LOOKS } from './stageLooks.js'
+import { DUST_MAX, STAGE_LOOKS } from './stageLooks.js'
 
 // 主人公から見たカメラと注視点の位置。向きは固定なので、画面の上がいつもフィールドの奥になる
 const CAMERA_OFFSET = new Vector3(0, 5.6, 8.5)
@@ -180,6 +180,22 @@ function createPlayer() {
   return { group: player, feet }
 }
 
+// 銀河のように、星のまわりを平たく取り巻く光の粒
+function createDust() {
+  const positions = new Float32Array(DUST_MAX * 3)
+  for (let i = 0; i < DUST_MAX; i += 1) {
+    const angle = scatter(i * 4.13 + 3) * Math.PI * 2
+    const radius = 5 + scatter(i * 7.77 + 1) * 4
+    const height = (scatter(i * 2.9 + 8) - 0.5) * 0.5
+    positions.set([Math.cos(angle) * radius, height, Math.sin(angle) * radius], i * 3)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(positions, 3))
+  const dust = new Points(geometry, new PointsMaterial({ color: '#d5dcff', size: 2, sizeAttenuation: false }))
+  dust.rotation.set(0.35, 0, -0.2)
+  return dust
+}
+
 function flatRing(inner, outer, color, opacity) {
   const ring = new Mesh(
     new RingGeometry(inner, outer, 48),
@@ -219,7 +235,8 @@ function createSkyStar(glowMap) {
   constellation.add(
     new LineSegments(lines, new LineBasicMaterial({ color: '#aab4ff', transparent: true, opacity: 0.6 })),
   )
-  group.add(glow, body, rings, constellation)
+  const dust = createDust()
+  group.add(glow, body, rings, constellation, dust)
 
   return {
     group,
@@ -230,9 +247,12 @@ function createSkyStar(glowMap) {
       body.scale.setScalar(size)
       body.rotation.y = sway * 0.35
       glow.scale.setScalar(glowSize * (1 + sway * 0.05))
-      rings.visible = look.rings === true
+      rings.children.forEach((ring, i) => {
+        ring.visible = i < (look.rings ?? 0)
+      })
       rings.rotation.set(sway * 0.15, 0.25 + sway * 0.1, 0)
       constellation.visible = look.constellation === true
+      dust.geometry.setDrawRange(0, look.dust ?? 0)
     },
   }
 }
@@ -269,14 +289,15 @@ export function createScene(holder) {
     blending: AdditiveBlending,
     depthWrite: false,
   })
-  const pieces = Array.from({ length: FIELD.pieceCount }, () => {
+  const createPiece = () => {
     const piece = new Group()
     const glow = new Sprite(pieceGlow)
     glow.scale.setScalar(1.5)
     piece.add(new Mesh(pieceGeometry, pieceMaterial), glow)
     scene.add(piece)
     return piece
-  })
+  }
+  const pieces = Array.from({ length: FIELD.pieceCount }, createPiece)
 
   const helper = new Group()
   const helperGlow = new Sprite(
@@ -317,6 +338,8 @@ export function createScene(holder) {
       marker.visible = world.target !== null
       if (world.target) marker.position.set(world.target.x, marker.position.y, world.target.z)
 
+      // ショップでかけらの数が増えたら、描くものも増やす
+      while (pieces.length < world.pieces.length) pieces.push(createPiece())
       world.pieces.forEach((piece, i) => {
         const mesh = pieces[i]
         mesh.visible = piece.hiddenSec === 0
