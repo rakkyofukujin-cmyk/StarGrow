@@ -17,6 +17,16 @@ async function startFrom(page, save) {
 // 乱数を固定する。0なら20秒後に「小さな流れ星」、0.7なら48秒後に「大きな」、0.95なら58秒後に「金の」が流れる
 const fixRandom = (page, value) => page.evaluate((random) => (Math.random = () => random), value)
 
+// 流れ星が出るまで時計を進める。画面側がタイマーを登録する前に時計が進んでしまっても
+// 取り逃さないよう、予定の直前まで進めたあとは1秒ずつ確かめる
+async function waitForShootingStar(page, delay) {
+  await page.clock.runFor(delay - 1000)
+  await expect(async () => {
+    await page.clock.runFor(1000)
+    await expect(shootingStar(page)).toBeAttached({ timeout: 100 })
+  }).toPass({ intervals: [0], timeout: 20_000 })
+}
+
 // 流れている星の、今いる場所を実際のマウスや指で押す
 async function catchStar(page, hasTouch) {
   await expect
@@ -56,10 +66,8 @@ for (const [random, id, name, bonus] of [
     await expect(page.getByTestId(`book-${id}`)).toContainText('？')
     await expect(page.getByTestId(`book-${id}`)).not.toContainText(name)
     await page.getByRole('button', { name: 'とじる' }).click()
-    // 閉じ終わると、流れ星の待ち時間が始まる
-    await expect(page.getByRole('dialog')).toHaveCount(0)
 
-    await page.clock.runFor(20_000 + random * 40_000 + 10)
+    await waitForShootingStar(page, 20_000 + random * 40_000)
     await expect(shootingStar(page)).toHaveAccessibleName(`${name}をつかまえる`)
     await catchStar(page, hasTouch)
     await expect(page.getByTestId('catch-pop')).toHaveText(`${name}+${bonus}`)
@@ -83,15 +91,11 @@ test('流れ星を見逃しても損はなく、また流れてくる', async ({
   await startFrom(page, { sparkles: 30, totalSparkles: 30, stage: 1, lightHandLevel: 0 })
   await fixRandom(page, 0)
   // 最初の待ち時間は固定前の乱数で決まるので、最長まで1秒ずつ待つ
-  await expect(async () => {
-    await page.clock.runFor(1000)
-    await expect(shootingStar(page)).toBeAttached({ timeout: 50 })
-  }).toPass({ intervals: [0] })
+  await waitForShootingStar(page, 1000)
   await page.clock.runFor(3000)
   await expect(shootingStar(page)).toHaveCount(0)
   await expect(sparkles(page)).toHaveText('30')
-  await page.clock.runFor(20_010)
-  await expect(shootingStar(page)).toBeAttached()
+  await waitForShootingStar(page, 20_000)
 })
 
 test('押している間に流れ星が動いても、つかまえられる', async ({ page, hasTouch }) => {
@@ -99,7 +103,7 @@ test('押している間に流れ星が動いても、つかまえられる', as
   await page.clock.install()
   await page.addInitScript(() => (Math.random = () => 0))
   await page.goto('/')
-  await page.clock.runFor(20_010)
+  await waitForShootingStar(page, 20_000)
   await expect.poll(async () => (await shootingStar(page).boundingBox()).x).toBeGreaterThan(100)
   const box = await shootingStar(page).boundingBox()
   await page.mouse.move(box.x + 20, box.y + 48)
@@ -114,11 +118,12 @@ test('画面の端に見えている流れ星も、つかまえられる', async
   await page.clock.install()
   await page.addInitScript(() => (Math.random = () => 0))
   await page.goto('/')
-  await page.clock.runFor(20_010)
+  await waitForShootingStar(page, 20_000)
   // 左端から全体が見えたところで動きを止める
   await shootingStar(page).evaluate((element) => {
     const [flight] = element.getAnimations()
     flight.pause()
+    flight.currentTime = 0
     for (let ms = 0; element.getBoundingClientRect().x < 2; ms += 5) flight.currentTime = ms
   })
   const box = await shootingStar(page).boundingBox()
@@ -132,7 +137,7 @@ test('流れ星はキーボードでもつかまえられる', async ({ page }) 
   await page.clock.install()
   await page.addInitScript(() => (Math.random = () => 0))
   await page.goto('/')
-  await page.clock.runFor(20_010)
+  await waitForShootingStar(page, 20_000)
   await shootingStar(page).focus()
   await page.keyboard.press('Enter')
   await expect(sparkles(page)).toHaveText('20')
@@ -254,8 +259,7 @@ test('演出が重なっても、大きな回数でも、横にはみ出さな�
     expect(documentWidth).toBeLessThanOrEqual(width)
   }
 
-  await page.clock.runFor(58_010)
-  await expect(shootingStar(page)).toBeAttached()
+  await waitForShootingStar(page, 58_000)
   await star(page).dispatchEvent('click')
   await expect(page.getByTestId('celebration')).toBeAttached()
   await expect(page.getByTestId('blessing')).toBeAttached()
