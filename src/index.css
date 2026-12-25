@@ -277,6 +277,215 @@ button:focus-visible {
   color: #ffc9c9;
 }
 
+.switch {
+  min-width: 72px;
+  min-height: 44px;
+  margin: -8px 0;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #0f1440;
+  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.switch[aria-checked='true'] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+/* 流れ星。つかまえるボタン以外はタップの邪魔をしない */
+.shooting-stars {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 流れる範囲。広い画面でも速くなりすぎないよう幅を抑える。
+   ここで切り取ると、端にいる星が欠けて押せなくなるので、切り取るのは外側だけ */
+.shooting-star-track {
+  position: relative;
+  height: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  container-type: inline-size;
+}
+
+.shooting-star {
+  --size: 96px;
+  --from: 100cqw;
+  --to: calc(-1 * var(--size));
+  position: absolute;
+  left: 0;
+  width: var(--size);
+  height: var(--size);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: fly linear both;
+}
+
+.shooting-star.from-left {
+  --from: calc(-1 * var(--size));
+  --to: 100cqw;
+}
+
+.shooting-star.from-left svg {
+  transform: scaleX(-1);
+}
+
+.shooting-star-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.shooting-star .shooting-star-icon {
+  filter: drop-shadow(0 0 6px rgb(255 255 255 / 60%));
+}
+
+.catch-pop {
+  position: fixed;
+  z-index: 2;
+  width: max-content;
+  text-align: center;
+  font-size: 0.875rem;
+  text-shadow: 0 0 6px #0b1030, 0 0 10px #0b1030;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: message 1600ms ease-out both;
+}
+
+.catch-pop strong {
+  display: block;
+  font-size: 1.75rem;
+  color: var(--gold);
+}
+
+/* 星座の加護。お祝いの表示と重ならない高さに出す */
+.blessing {
+  position: fixed;
+  top: 156px;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 20px;
+  border: 1px solid #aab4ff;
+  border-radius: 16px;
+  background: #232b6b;
+  font-size: 0.875rem;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: message 2000ms ease-out both;
+}
+
+.blessing svg {
+  width: 56px;
+}
+
+.blessing polyline {
+  fill: none;
+  stroke: #aab4ff;
+}
+
+.blessing circle {
+  fill: #fff;
+}
+
+.blessing strong {
+  display: block;
+  font-size: 1.25rem;
+  color: var(--gold);
+}
+
+/* 図鑑 */
+.book-button {
+  min-width: 60px;
+  min-height: 44px;
+  margin-right: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.book {
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #181e4a;
+  color: var(--text);
+}
+
+.book::backdrop {
+  background: rgb(5 8 28 / 75%);
+}
+
+.book header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.book h2 {
+  font-size: 1.25rem;
+}
+
+.book header span {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.book ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.book li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--gold);
+  border-radius: 12px;
+  background: #252d6e;
+  font-size: 0.875rem;
+}
+
+.book li.unknown {
+  border: 1px dashed var(--line);
+  background: none;
+  color: var(--muted);
+}
+
+.book-picture {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  font-size: 2.5rem;
+}
+
+.book .buy-button {
+  width: 100%;
+}
+
 /* 段階が上がったときのお祝い。タップの邪魔はしない */
 .celebration {
   position: fixed;
@@ -363,6 +572,12 @@ button:focus-visible {
   12%, 82% { opacity: 1; }
 }
 
+@keyframes fly {
+  0% { opacity: 0; transform: translate(var(--from), 0); }
+  12%, 88% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--to), 18vh); }
+}
+
 @keyframes firework {
   0% { opacity: 0; transform: rotate(var(--angle)) translateX(0); }
   15% { opacity: 1; }
@@ -383,5 +598,11 @@ button:focus-visible {
 
   .gain-pop {
     animation-name: flash;
+  }
+
+  /* 流れる代わりに、その場でふわっと現れて消える */
+  .shooting-star {
+    left: calc(50% - var(--size) / 2);
+    animation-name: message;
   }
 }

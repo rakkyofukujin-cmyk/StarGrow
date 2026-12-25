@@ -1,4 +1,4 @@
-import { LIGHT_HAND_LEVELS, STAGES } from './balance.js'
+import { LIGHT_HAND_LEVELS, SHOOTING_STARS, STAGES } from './balance.js'
 import { createInitialState, stageForTotal } from './game.js'
 
 export const SAVE_KEY = 'stargrow.save'
@@ -12,11 +12,18 @@ function toInteger(value, max = Number.MAX_SAFE_INTEGER) {
 function restoreState(data) {
   const sparkles = toInteger(data.sparkles)
   const totalSparkles = Math.max(sparkles, toInteger(data.totalSparkles))
+  const autoCollectOwned = data.autoCollectOwned === true
   return {
     sparkles,
     totalSparkles,
     stage: Math.max(toInteger(data.stage, STAGES.length), stageForTotal(totalSparkles)),
     lightHandLevel: toInteger(data.lightHandLevel, LIGHT_HAND_LEVELS.length - 1),
+    totalTaps: toInteger(data.totalTaps),
+    shootingStars: Object.fromEntries(
+      SHOOTING_STARS.map(({ id }) => [id, toInteger(data.shootingStars?.[id])]),
+    ),
+    autoCollectOwned,
+    autoCollectOn: autoCollectOwned && data.autoCollectOn !== false,
   }
 }
 

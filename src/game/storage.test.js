@@ -18,7 +18,16 @@ const unavailable = () => {
 describe('セーブ／ロード', () => {
   it('保存した状態をそのまま復元する', () => {
     const storage = storageWith()
-    const state = { sparkles: 12, totalSparkles: 262, stage: 3, lightHandLevel: 2 }
+    const state = {
+      sparkles: 12,
+      totalSparkles: 262,
+      stage: 3,
+      lightHandLevel: 2,
+      totalTaps: 123,
+      shootingStars: { small: 4, large: 2, gold: 1 },
+      autoCollectOwned: true,
+      autoCollectOn: false,
+    }
     expect(saveGame(state, storage)).toBe(true)
     expect(loadGame(storage)).toEqual(state)
   })
@@ -38,6 +47,29 @@ describe('セーブ／ロード', () => {
       totalSparkles: 250,
       stage: 5,
       lightHandLevel: 0,
+      totalTaps: 0,
+      shootingStars: { small: 0, large: 0, gold: 0 },
+      autoCollectOwned: false,
+      autoCollectOn: false,
+    })
+  })
+
+  it('v0.1のセーブデータを引き継ぎ、新しい項目は初期値になる', () => {
+    const v01 = { sparkles: 12, totalSparkles: 262, stage: 3, lightHandLevel: 2 }
+    const raw = JSON.stringify({ version: 1, ...v01 })
+    expect(loadGame(storageWith(raw))).toEqual({ ...createInitialState(), ...v01 })
+  })
+
+  it('図鑑や自動収集の値が壊れていても安全な値に直す', () => {
+    const raw = JSON.stringify({
+      totalTaps: -3,
+      shootingStars: { small: 'x', large: 2, unknown: 5 },
+      autoCollectOwned: 'yes',
+      autoCollectOn: true,
+    })
+    expect(loadGame(storageWith(raw))).toEqual({
+      ...createInitialState(),
+      shootingStars: { small: 0, large: 2, gold: 0 },
     })
   })
 

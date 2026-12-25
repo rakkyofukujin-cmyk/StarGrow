@@ -1,12 +1,6 @@
-const CENTER = 120
+import { starPoints } from './starPoints.js'
 
-function starPoints(outer, inner, cx = CENTER, cy = CENTER) {
-  return Array.from({ length: 10 }, (_, i) => {
-    const radius = i % 2 === 0 ? outer : inner
-    const angle = (Math.PI / 5) * i - Math.PI / 2
-    return `${(cx + radius * Math.cos(angle)).toFixed(1)},${(cy + radius * Math.sin(angle)).toFixed(1)}`
-  }).join(' ')
-}
+const CENTER = 120
 
 // 段階ごとの姿。段階1は星形になる前の光の粒。
 const LOOKS = {
@@ -56,7 +50,7 @@ export default function Star({ stage }) {
       )}
       {outer ? (
         <polygon
-          points={starPoints(outer, outer * 0.52)}
+          points={starPoints(outer, outer * 0.52, CENTER, CENTER)}
           fill={color}
           stroke={color}
           strokeWidth={outer * 0.2}
