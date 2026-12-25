@@ -233,9 +233,15 @@ describe('遊びごたえ', () => {
     expect(helped(10)).toBeGreaterThan(helped(5))
   })
 
-  it.each(['speed', 'range', 'bag', 'pull', 'fieldPieces'])('ショップの %s を最大まで買うと、1分に集まる量が増える', (id) => {
+  it.each([
+    ['speed', 1.2],
+    ['range', 1.2],
+    ['bag', 1.2],
+    ['pull', 1.1],
+    ['fieldPieces', 1.1],
+  ])('ショップの %s を最大まで買うと、1分に集まる量が%f倍より多くなる', (id, times) => {
     const base = createInitialState()
     const bought = { ...base, shop: { ...base.shop, [id]: 10 } }
-    expect(manualPerSecond(bought)).toBeGreaterThan(manualPerSecond(base) * 1.1)
+    expect(manualPerSecond(bought)).toBeGreaterThan(manualPerSecond(base) * times)
   })
 })
