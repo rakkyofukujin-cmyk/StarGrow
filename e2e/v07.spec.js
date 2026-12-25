@@ -196,6 +196,8 @@ test.describe('納品', () => {
 
 test.describe('ショップのアイテム', () => {
   test('ショップは近くにいるときだけ開け、7種類が並び、横にはみ出さない', async ({ page }, testInfo) => {
+    // ワープ先で偶然かけらを拾い、手持ちが変わらないようにする
+    await placePieces(page, ONE_PIECE)
     await startPaused(page, { ...RICH, items: { warp: 1 } })
     await expect(shopButton(page)).toHaveCount(0)
     await page.keyboard.press('e')
@@ -239,6 +241,8 @@ test.describe('ショップのアイテム', () => {
   })
 
   test('流れ星の笛を買ってショップをとじると、すぐに流れ星が流れる', async ({ page, hasTouch }) => {
+    // ワープ先で偶然かけらを拾い、手持ちが変わらないようにする
+    await placePieces(page, ONE_PIECE)
     await startPaused(page, { ...RICH, items: { warp: 1 } })
     await goToShop(page)
     // 時計を進めて止める間に自然に流れた星があれば、流れ去るのを待つ
