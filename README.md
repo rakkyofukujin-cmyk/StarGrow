@@ -183,7 +183,7 @@ npm run test:e2e   # ブラウザ操作テスト（375px幅と1000px幅、PWAと
 npm run icons      # public/favicon.svg からアイコンのPNGを作り直す
 ```
 
-必要なかけらの数や費用などの数値は `src/game/balance.js` にまとめています。3Dのフィールドは [three.js](https://threejs.org/)（MITライセンス）を使い、動きの計算は `src/game/world.js`、描画は `src/components/scene.js` に分けています。遊ぶにはWebGL 2に対応したブラウザが必要です。オフライン用のService Workerは `pwa/` にあり、ビルド時に `dist/sw.js` として出力されます（開発サーバーでは動きません）。設計書は [docs/DESIGN.md](docs/DESIGN.md) です。
+必要なかけらの数や費用などの数値は `src/game/balance.js` にまとめています。3Dのフィールドは [three.js](https://threejs.org/)（MITライセンス）を使い、動きの計算は `src/game/world.js`、描画は `src/components/scene/` に分けています。遊ぶにはWebGL 2に対応したブラウザが必要です。オフライン用のService Workerは `pwa/` にあり、ビルド時に `dist/sw.js` として出力されます（開発サーバーでは動きません）。設計書は [docs/DESIGN.md](docs/DESIGN.md) です。
 
 ### 公開（GitHub Pages）
 mainへプッシュすると、CIのテストがすべて通ったあとにGitHub Pagesへ公開されます。最初に一度だけ、リポジトリの Settings → Pages → Build and deployment の Source を「GitHub Actions」にしてください。無料プランでGitHub Pagesを使えるのは公開（Public）リポジトリだけです。

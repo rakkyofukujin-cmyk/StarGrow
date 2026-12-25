@@ -3,11 +3,12 @@ import { CONTROLS } from '../game/balance.js'
 import { carryRoom } from '../game/game.js'
 import { createWorld, isAtShop, shopBearing, stepWorld, turnPlayer, warpToShop } from '../game/world.js'
 import CarryStatus from './CarryStatus.jsx'
+import { pieceLook } from './pieceLooks.js'
 import { useControls } from './useControls.js'
 
 const BURST_MS = 900
 const MAX_BURSTS = 16
-const PARTICLES = 8
+const PARTICLES = 9
 
 // 画面が止まっていたあとに、一気に進みすぎないための上限（秒）
 const MAX_FRAME_SEC = 0.25
@@ -17,8 +18,8 @@ const MAX_STEP_SEC = 0.05
 function createParticles() {
   return Array.from({ length: PARTICLES }, (_, i) => {
     const angle = ((i + Math.random()) / PARTICLES) * Math.PI * 2
-    const distance = 30 + Math.random() * 30
-    return { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance }
+    const distance = 30 + Math.random() * 34
+    return { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance, size: 10 + Math.random() * 10 }
   })
 }
 
@@ -27,7 +28,7 @@ function createParticles() {
 //   warpId           変わるたびに、ショップの前へ移動する
 //   onCollect(個数)  かけらを拾ったとき。1個あたりの量を返す
 //   onAtShop(近いか) ショップに近づいたとき、離れたとき / onDeliver() ショップの近くにいる間、毎コマ
-// 動きの計算は game/world.js、描画は scene.js（three.jsが大きいので、あとから読み込む）
+// 動きの計算は game/world.js、描画は scene/scene.js（three.jsが大きいので、あとから読み込む）
 export default function Field({
   game,
   readGame,
@@ -61,7 +62,10 @@ export default function Field({
 
   function addBurst(place, gain, helper) {
     const position = scene.current?.project(place) ?? { x: '50%', y: '50%' }
-    const burst = { ...position, gain, helper, id: nextId.current, particles: createParticles() }
+    // 拾われたかけらは、別の場所に現れるまで同じ場所に残っているので、色がわかる
+    const piece = world.current.pieces.find(({ x, z, hiddenSec }) => hiddenSec > 0 && x === place.x && z === place.z)
+    const color = pieceLook(piece?.id ?? 0).color
+    const burst = { ...position, gain, helper, color, id: nextId.current, particles: createParticles() }
     nextId.current += 1
     setBursts((current) => [...current.slice(1 - MAX_BURSTS), burst])
     setTimeout(() => {
@@ -84,7 +88,11 @@ export default function Field({
     const atShop = isAtShop(world.current)
     if (atShop !== wasAtShop.current) onAtShop(atShop)
     wasAtShop.current = atShop
-    if (atShop) onDeliver()
+    if (atShop) {
+      const carried = readGame().carriedPieces
+      onDeliver()
+      if (readGame().carriedPieces < carried) scene.current?.deliver()
+    }
     const bearing = shopBearing(world.current)
     arrow.current.style.transform = `rotate(${bearing.angle.toFixed(2)}rad)`
     distance.current.textContent = atShop ? '' : `${Math.round(bearing.distance)}m`
@@ -119,7 +127,7 @@ export default function Field({
 
   useEffect(() => {
     let cancelled = false
-    import('./scene.js')
+    import('./scene/scene.js')
       .then(({ createScene }) => {
         if (!cancelled) scene.current = createScene(canvasHolder.current)
       })
@@ -164,10 +172,15 @@ export default function Field({
           <div
             key={burst.id}
             className={burst.helper ? 'burst helper-burst' : 'burst'}
-            style={{ left: burst.x, top: burst.y }}
+            style={{ left: burst.x, top: burst.y, '--color': burst.color }}
           >
+            <i className="burst-light" />
             {burst.particles.map((particle, i) => (
-              <i key={i} className="particle" style={{ '--dx': `${particle.x}px`, '--dy': `${particle.y}px` }} />
+              <i
+                key={i}
+                className="particle"
+                style={{ '--dx': `${particle.x}px`, '--dy': `${particle.y}px`, '--size': `${particle.size}px` }}
+              />
             ))}
             <span className="gain-pop" data-testid={burst.helper ? 'help-pop' : 'gain-pop'}>
               +{burst.gain.toLocaleString('ja-JP')}

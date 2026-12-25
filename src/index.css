@@ -291,6 +291,7 @@ button:focus-visible {
   border: 1px solid var(--gold);
   border-radius: 16px;
   background: var(--panel);
+  box-shadow: 0 0 24px rgb(255 224 138 / 45%);
   font-size: 0.875rem;
   text-align: center;
   pointer-events: none;
@@ -317,13 +318,23 @@ button:focus-visible {
 
 .particle {
   position: absolute;
-  width: 8px;
-  height: 8px;
-  margin: -4px;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  /* 四方にのびる、きらめきの形 */
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  background: radial-gradient(#fff 15%, var(--color) 60%);
+  animation: scatter 750ms ease-out both;
+}
+
+.burst-light {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  margin: -48px;
   border-radius: 50%;
-  background: var(--gold);
-  box-shadow: 0 0 8px var(--gold);
-  animation: scatter 700ms ease-out both;
+  background: radial-gradient(closest-side, #fff, var(--color) 25%, transparent);
+  animation: bloom 450ms ease-out both;
 }
 
 .gain-pop {
@@ -337,9 +348,9 @@ button:focus-visible {
 }
 
 /* 星の手伝いが拾ったとき */
-.helper-burst .particle {
-  background: #a9c1ff;
-  box-shadow: 0 0 8px #a9c1ff;
+.helper-burst .burst-light {
+  opacity: 0.5;
+  scale: 0.7;
 }
 
 .helper-burst .gain-pop {
@@ -750,7 +761,8 @@ button:focus-visible {
   max-width: calc(100% - 32px);
   padding: 10px 24px;
   border-radius: 16px;
-  background: #fff3c4;
+  background: linear-gradient(120deg, #fff3c4, #ffe3f0 55%, #dfe8ff);
+  box-shadow: 0 0 28px rgb(255 224 138 / 60%);
   color: #2a2350;
   text-align: center;
   font-size: 0.875rem;
@@ -763,26 +775,36 @@ button:focus-visible {
   font-size: 1.375rem;
 }
 
+/* 画面の上から、ふわっと光がさす */
+.celebration-light {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(90% 60% at 50% 0, rgb(255 236 170 / 45%), transparent);
+  animation: message 1800ms ease-out both;
+}
+
 .firework {
   position: absolute;
 }
 
+.firework b {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff, var(--color) 20%, transparent);
+  animation: bloom 700ms var(--delay) ease-out both;
+}
+
 .firework i {
   position: absolute;
-  width: 6px;
-  height: 6px;
-  margin: -3px;
-  border-radius: 50%;
-  background: #ffe08a;
-  animation: firework 1300ms ease-out both;
-}
-
-.firework:nth-child(2) i {
-  background: #a9c1ff;
-}
-
-.firework:nth-child(3) i {
-  background: #ffb3d1;
+  width: 18px;
+  height: 5px;
+  margin: -2.5px -9px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, var(--color) 60%, #fff);
+  animation: firework 1300ms var(--delay) ease-out both;
 }
 
 @keyframes twinkle {
@@ -796,8 +818,15 @@ button:focus-visible {
 }
 
 @keyframes scatter {
-  from { opacity: 1; }
-  to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.3); }
+  0% { opacity: 1; transform: scale(0.4); }
+  45% { opacity: 1; transform: translate(calc(var(--dx) * 0.8), calc(var(--dy) * 0.8)) rotate(50deg); }
+  100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 10px)) rotate(90deg) scale(0.2); }
+}
+
+@keyframes bloom {
+  0% { opacity: 0; transform: scale(0.2); }
+  25% { opacity: 0.8; }
+  100% { opacity: 0; transform: scale(1.3); }
 }
 
 @keyframes pop {
@@ -821,7 +850,7 @@ button:focus-visible {
 @keyframes firework {
   0% { opacity: 0; transform: rotate(var(--angle)) translateX(0); }
   15% { opacity: 1; }
-  100% { opacity: 0; transform: rotate(var(--angle)) translateX(90px); }
+  100% { opacity: 0; transform: rotate(var(--angle)) translateX(calc(var(--size) * var(--reach))); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -830,6 +859,7 @@ button:focus-visible {
   }
 
   .particle,
+  .burst-light,
   .firework {
     display: none;
   }
