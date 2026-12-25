@@ -57,6 +57,9 @@ test.describe('一人称視点', () => {
     test(`${name}を向いて前へ歩くと、そちらのかけらを拾える`, async ({ page, hasTouch }) => {
       await placePieces(page, [place])
       await startPaused(page, { sparkles: 0 })
+      // 流れ星の上から見回し始めると、星をつかまえる操作になる。流れ去るのを待つ
+      await passSeconds(page, 4)
+      await expect(shootingStar(page)).toHaveCount(0)
       await lookAround(page, radians, hasTouch)
       await walkFor(page, 'up', 1100, hasTouch)
       await expect(carry(page)).toHaveText('1 / 30')
