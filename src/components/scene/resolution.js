@@ -5,6 +5,21 @@ const STEP = 0.75
 // 画面を切り替えていた間など、止まっていたコマは数えない
 const PAUSE_SEC = 0.25
 
+// 画面の細かさの上限。景色が細かくなったぶんスマホで重くならないよう、控えめにする
+const MAX_RATIO = 1.5
+// GPUがなく、計算だけで描く環境での細かさ
+const SOFTWARE_RATIO = 0.7
+
+// 描き方の初期設定。GPUのない環境では、描く時間が何倍にもなるので、細かさを下げ、
+// 斜めの線をなめらかにする処理（antialias）もやめる
+export function renderSettings(devicePixelRatio, rendererName) {
+  const software = /swiftshader|llvmpipe|softpipe|basic render/i.test(rendererName)
+  return {
+    antialias: !software,
+    pixelRatio: software ? SOFTWARE_RATIO : Math.min(devicePixelRatio, MAX_RATIO),
+  }
+}
+
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
 
 // 毎コマ、時刻（秒）を渡すと、いま使う細かさを返す。1より粗くはしない

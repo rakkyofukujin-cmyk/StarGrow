@@ -14,7 +14,7 @@ import { createDelivery } from './delivery.js'
 import { createShared, flatMaterial, flatRing, gemStarGeometry, glowTexture, painted } from './kit.js'
 import { createMeadow } from './meadow.js'
 import { createPieces, PIECE_HEIGHT } from './pieces.js'
-import { createResolution } from './resolution.js'
+import { createResolution, renderSettings } from './resolution.js'
 import { createShop } from './shop.js'
 import { createSky } from './sky.js'
 import { createSkyStar } from './skyStar.js'
@@ -28,8 +28,6 @@ const FOG = { dark: [5, 26], bright: [40, 90] }
 // 空からの光の強さ
 const SKY_LIGHT = { dark: 1, bright: 2.05 }
 const SKY_LIGHT_COLOR = new Color(0.3, 0.32, 0.54)
-// 画面の細かさの上限。景色が細かくなったぶんスマホで重くならないよう、控えめにする
-const MAX_PIXEL_RATIO = 1.5
 // 演出の長さ（秒）
 const DELIVERY_SEC = 1.6
 const GROWTH_SEC = 2.6
@@ -39,21 +37,21 @@ function progress(start, now, length) {
   return start !== null && now - start < length ? Math.max(0, now - start) / length : null
 }
 
-// GPUが使えず、計算だけで描いている環境か（とても重い）。確かめるための画面はすぐに手放す
-function isSoftwareRendered() {
+// 3Dを描いているGPU（または、その代わりをするソフト）の名前。確かめるための画面はすぐに手放す
+function readRendererName() {
   const context = document.createElement('canvas').getContext('webgl2')
-  if (!context) return false
+  if (!context) return ''
   const info = context.getExtension('WEBGL_debug_renderer_info')
   const name = context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER)
   context.getExtension('WEBGL_lose_context')?.loseContext()
-  return /swiftshader|llvmpipe|softpipe|basic render/i.test(name)
+  return name
 }
 
 // holder の中に3Dの画面を作る。WebGLが使えない環境では例外を投げる
 export function createScene(holder) {
-  // 斜めの線をなめらかにする処理は、GPUがないと描く時間が2倍になるので、そのときだけやめる
-  const renderer = new WebGLRenderer({ antialias: !isSoftwareRendered(), powerPreference: 'low-power' })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO))
+  const { antialias, pixelRatio: initialRatio } = renderSettings(window.devicePixelRatio, readRendererName())
+  const renderer = new WebGLRenderer({ antialias, powerPreference: 'low-power' })
+  renderer.setPixelRatio(initialRatio)
   holder.append(renderer.domElement)
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')

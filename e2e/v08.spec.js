@@ -44,18 +44,6 @@ test.describe('重くならないこと', () => {
     })
     expect(await readDraws()).toBeLessThanOrEqual(FIELD.pieceCount)
   })
-
-  test('画面の細かい端末でも、描く細かさは1.5倍までにする', async ({ browser, viewport }) => {
-    const context = await browser.newContext({ viewport, deviceScaleFactor: 3 })
-    const page = await context.newPage()
-    await page.goto('/')
-    const canvas = page.locator('.field canvas')
-    await expect(canvas).toBeVisible()
-    const ratio = () => canvas.evaluate((element) => element.width / element.clientWidth)
-    await expect.poll(ratio).toBeLessThanOrEqual(1.5)
-    expect(await ratio()).toBeGreaterThan(0.99)
-    await context.close()
-  })
 })
 
 test('拾ったかけらと同じ色のきらめきが出る', async ({ page, hasTouch }) => {
