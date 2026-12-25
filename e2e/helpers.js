@@ -87,17 +87,17 @@ export async function passSeconds(page, seconds) {
   for (let i = 0; i < seconds; i += 1) await page.clock.fastForward(1000)
 }
 
-// 流れ星が出るまで時計を進める。画面側がタイマーを登録する前に時計が進んでしまっても
-// 取り逃さないよう、予定の直前まで進めたあとは1秒ずつ確かめる
+// 流れ星が出るまで時計を進める。先に時計を止めておき、遅い環境でも、出たあとに時計が勝手に進んで
+// 飛び去らないようにする。流れる動き（CSS）は止まらない
 export async function waitForShootingStar(page, delay) {
   // 3Dの描画を1コマずつ進めると時間がかかるので、待つだけの間は早送りする
-  await page.clock.fastForward(delay - 1000)
+  const skip = Math.max(delay - 2000, 1000)
+  await page.clock.pauseAt(await page.evaluate((ms) => Date.now() + ms, skip))
+  // 画面側がタイマーを登録する前に時計が進んでしまっても取り逃さないよう、あとは1秒ずつ確かめる
   await expect(async () => {
     await page.clock.fastForward(1000)
     await expect(shootingStar(page)).toBeAttached({ timeout: 100 })
   }).toPass({ intervals: [0], timeout: 20_000 })
-  // 確かめている間に飛び去らないよう、時計を止める。流れる動き（CSS）は止まらない
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
 }
 
 // 流れている星の、今いる場所を実際のマウスや指で押す
