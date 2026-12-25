@@ -19,13 +19,27 @@ export function useGame() {
     return () => window.removeEventListener('storage', handleStorage)
   }, [])
 
+  // 別のタブのほうが新しく保存していれば、その内容。そうでなければ、このタブの内容
+  function newestGame() {
+    const stored = loadGame()
+    return stored.savedAt > latest.current.savedAt ? stored : latest.current
+  }
+
   // 状態を進めてすぐ保存し、変更前と変更後を返す
   function update(change) {
     const now = Date.now()
-    const before = latest.current
     // 裏のタブでは自動化のタイマーが間引かれるので、空いた時間をおやすみ進行として貯める
-    let after = change(document.hidden ? accrueOffline(before, now) : before)
+    const advance = (state) => change(document.hidden ? accrueOffline(state, now) : state)
+    let before = latest.current
+    let after = advance(before)
     if (after !== before) {
+      // 別のタブで進んだことの知らせ（storage）は、画面が忙しいと遅れて届く。
+      // その前に古い内容で上書きしないよう、保存する直前にも確かめる
+      const newest = newestGame()
+      if (newest !== before) {
+        before = newest
+        after = advance(before)
+      }
       after = { ...after, savedAt: now }
       latest.current = after
       setGame(after)
@@ -37,10 +51,10 @@ export function useGame() {
   // 開いたとき、戻ってきたときに、離れていた時間ぶんを貯める
   const handleReturn = useEffectEvent(() => {
     // 裏で止まっている間に、別のタブで進んでいればそちらから続ける
-    const stored = loadGame()
-    if (stored.savedAt > latest.current.savedAt) {
-      latest.current = stored
-      setGame(stored)
+    const newest = newestGame()
+    if (newest !== latest.current) {
+      latest.current = newest
+      setGame(newest)
     }
     update((state) => accrueOffline(state, Date.now()))
   })

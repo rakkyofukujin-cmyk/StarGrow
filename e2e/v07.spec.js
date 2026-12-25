@@ -196,6 +196,8 @@ test.describe('納品', () => {
 
 test.describe('ショップのアイテム', () => {
   test('ショップは近くにいるときだけ開け、7種類が並び、横にはみ出さない', async ({ page }, testInfo) => {
+    // ワープ先で偶然かけらを拾い、手持ちが変わらないようにする
+    await placePieces(page, ONE_PIECE)
     await startPaused(page, { ...RICH, items: { warp: 1 } })
     await expect(shopButton(page)).toHaveCount(0)
     await page.keyboard.press('e')
@@ -239,6 +241,8 @@ test.describe('ショップのアイテム', () => {
   })
 
   test('流れ星の笛を買ってショップをとじると、すぐに流れ星が流れる', async ({ page, hasTouch }) => {
+    // ワープ先で偶然かけらを拾い、手持ちが変わらないようにする
+    await placePieces(page, ONE_PIECE)
     await startPaused(page, { ...RICH, items: { warp: 1 } })
     await goToShop(page)
     // 時計を進めて止める間に自然に流れた星があれば、流れ去るのを待つ
@@ -309,6 +313,9 @@ test.describe('ショップのアイテム', () => {
     await placePieces(page, ONE_PIECE)
     await startPaused(page, { ...RICH, sparkles: 0, carriedPieces: 30, carriedSparkles: 30, items: { basket: 1 } })
     await expect(carry(page)).toHaveText('30 / 90')
+    // 流れ星の上からドラッグを始めると、星をつかまえる操作になる。流れ去るのを待つ
+    await passSeconds(page, 4)
+    await expect(shootingStar(page)).toHaveCount(0)
     await collectAndDeliverPaused(page, hasTouch)
     await expect(sparkles(page)).toHaveText('31')
     await expect(carry(page)).toHaveText('0 / 30')
