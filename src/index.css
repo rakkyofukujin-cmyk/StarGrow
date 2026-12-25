@@ -207,6 +207,21 @@ button:focus-visible {
   animation: pop 850ms ease-out both;
 }
 
+/* 星の手伝いによるタップ */
+.helper-burst .flash {
+  background: radial-gradient(#cfe0ff, transparent 68%);
+}
+
+.helper-burst .particle {
+  background: #a9c1ff;
+  box-shadow: 0 0 8px #a9c1ff;
+}
+
+.helper-burst .gain-pop {
+  font-size: 1.25rem;
+  color: #cfe0ff;
+}
+
 /* パネル */
 .panels {
   display: grid;
@@ -292,6 +307,44 @@ button:focus-visible {
 .switch[aria-checked='true'] {
   border-color: var(--gold);
   color: var(--gold);
+}
+
+/* 自動購入で買う強化の選択 */
+.targets {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.targets legend {
+  padding: 0;
+  color: var(--muted);
+}
+
+.targets label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.targets input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--gold);
+}
+
+.targets input:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.targets label span {
+  margin-left: auto;
+  color: var(--muted);
 }
 
 /* 流れ星。つかまえるボタン以外はタップの邪魔をしない */
@@ -484,6 +537,28 @@ button:focus-visible {
 
 .book .buy-button {
   width: 100%;
+}
+
+/* おやすみ進行の受け取り */
+.offline {
+  width: min(400px, calc(100% - 32px));
+  text-align: center;
+}
+
+.offline p {
+  margin: 12px 0;
+}
+
+.offline strong {
+  display: block;
+  font-size: 1.75rem;
+  color: var(--gold);
+  overflow-wrap: anywhere;
+}
+
+.offline .note {
+  font-size: 0.875rem;
+  color: var(--muted);
 }
 
 /* 段階が上がったときのお祝い。タップの邪魔はしない */

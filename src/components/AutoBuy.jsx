@@ -1,0 +1,49 @@
+import { autoBuyUnlocked, nextUpgradeCost } from '../game/game.js'
+
+const TARGETS = [
+  { id: 'lightHand', name: 'ひかりの手' },
+  { id: 'autoCollect', name: 'ちいさな流れ星' },
+  { id: 'starHelper', name: '星の手伝い' },
+]
+
+function statusText(game) {
+  if (!autoBuyUnlocked(game)) return '強化をどれかひとつ買うと使えます'
+  if (!game.autoBuyOn) return 'お休み中'
+  const selected = TARGETS.filter(({ id }) => game.autoBuyTargets[id])
+  if (selected.length === 0) return '買う強化を選んでください'
+  const left = selected.some(({ id }) => nextUpgradeCost(game, id) !== null)
+  return left ? 'きらめきが貯まると、選んだ強化を買います' : '選んだ強化はすべて買いました'
+}
+
+export default function AutoBuy({ game, onToggle, onToggleTarget }) {
+  const unlocked = autoBuyUnlocked(game)
+  const on = game.autoBuyOn
+  return (
+    <section className="panel" aria-label="自動購入">
+      <div className="panel-title">
+        <h2>自動購入</h2>
+        {unlocked && (
+          <button type="button" className="switch" role="switch" aria-label="自動購入" aria-checked={on} onClick={onToggle}>
+            {on ? 'オン' : 'オフ'}
+          </button>
+        )}
+      </div>
+      <p data-testid="auto-buy-status">{statusText(game)}</p>
+      {unlocked && (
+        <fieldset className="targets">
+          <legend>自動で買う強化</legend>
+          {TARGETS.map(({ id, name }) => {
+            const cost = nextUpgradeCost(game, id)
+            return (
+              <label key={id}>
+                <input type="checkbox" checked={game.autoBuyTargets[id]} onChange={() => onToggleTarget(id)} />
+                {name}
+                <span>{cost === null ? '購入ずみ' : `次は ${cost.toLocaleString('ja-JP')}`}</span>
+              </label>
+            )
+          })}
+        </fieldset>
+      )}
+    </section>
+  )
+}

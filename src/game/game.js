@@ -2,9 +2,11 @@ import {
   AUTO_COLLECT,
   BLESSING,
   LIGHT_HAND_LEVELS,
+  OFFLINE,
   SHOOTING_STARS,
   SHOOTING_STAR_TIMING,
   STAGES,
+  STAR_HELPER,
 } from './balance.js'
 
 // 状態の意味：
@@ -15,6 +17,10 @@ import {
 //   totalTaps      星をタップした累計回数（星座の加護はこれで決まる）
 //   shootingStars  つかまえた流れ星の回数（種類のidごと。図鑑で使う）
 //   autoCollectOwned / autoCollectOn  ちいさな流れ星を解放したか／動かしているか
+//   starHelperOwned / starHelperOn    星の手伝いを解放したか／動かしているか
+//   autoBuyOn / autoBuyTargets        自動購入を動かしているか／どの強化を買うか
+//   offlineSparkles  おやすみ中に貯まり、まだ受け取っていないきらめき
+//   savedAt          最後に保存した時刻（ミリ秒。0は記録なし）
 export function createInitialState() {
   return {
     sparkles: 0,
@@ -25,6 +31,12 @@ export function createInitialState() {
     shootingStars: Object.fromEntries(SHOOTING_STARS.map(({ id }) => [id, 0])),
     autoCollectOwned: false,
     autoCollectOn: false,
+    starHelperOwned: false,
+    starHelperOn: false,
+    autoBuyOn: false,
+    autoBuyTargets: { lightHand: false, autoCollect: false, starHelper: false },
+    offlineSparkles: 0,
+    savedAt: 0,
   }
 }
 
@@ -129,4 +141,87 @@ export function toggleAutoCollect(state) {
 // 1秒ぶんの自動収集
 export function autoCollect(state) {
   return state.autoCollectOn ? addSparkles(state, AUTO_COLLECT.perSecond) : state
+}
+
+export function canBuyStarHelper(state) {
+  return !state.starHelperOwned && state.sparkles >= STAR_HELPER.cost
+}
+
+// 解放したらすぐに手伝い始める
+export function buyStarHelper(state) {
+  if (!canBuyStarHelper(state)) return state
+  return {
+    ...state,
+    sparkles: state.sparkles - STAR_HELPER.cost,
+    starHelperOwned: true,
+    starHelperOn: true,
+  }
+}
+
+export function toggleStarHelper(state) {
+  return state.starHelperOwned ? { ...state, starHelperOn: !state.starHelperOn } : state
+}
+
+export function helperGain(state) {
+  return Math.max(STAR_HELPER.minGain, Math.floor(gainPerTap(state) * STAR_HELPER.gainRatio))
+}
+
+// 星の手伝いによる1回のタップ。手で遊ぶ意味が残るよう、星座の加護のタップ数には数えない
+export function helpTap(state) {
+  return state.starHelperOn ? addSparkles(state, helperGain(state)) : state
+}
+
+// 自動購入で選べる強化。cost は次のレベルの費用で、もう買うものがなければ null
+const UPGRADES = {
+  lightHand: { cost: (state) => nextLightHand(state)?.cost ?? null, buy: buyLightHand },
+  autoCollect: { cost: (state) => (state.autoCollectOwned ? null : AUTO_COLLECT.cost), buy: buyAutoCollect },
+  starHelper: { cost: (state) => (state.starHelperOwned ? null : STAR_HELPER.cost), buy: buyStarHelper },
+}
+
+export function nextUpgradeCost(state, id) {
+  return UPGRADES[id].cost(state)
+}
+
+// いずれかの強化を1回買うと使えるようになる
+export function autoBuyUnlocked(state) {
+  return state.lightHandLevel > 0 || state.autoCollectOwned || state.starHelperOwned
+}
+
+export function toggleAutoBuy(state) {
+  return autoBuyUnlocked(state) ? { ...state, autoBuyOn: !state.autoBuyOn } : state
+}
+
+export function toggleAutoBuyTarget(state, id) {
+  if (!autoBuyUnlocked(state)) return state
+  return { ...state, autoBuyTargets: { ...state.autoBuyTargets, [id]: !state.autoBuyTargets[id] } }
+}
+
+// 選んだ強化のうち、いちばん安いものの次のレベルをひとつだけ買う
+export function autoBuy(state) {
+  if (!state.autoBuyOn) return state
+  const [cheapest] = Object.keys(UPGRADES)
+    .filter((id) => state.autoBuyTargets[id] && nextUpgradeCost(state, id) !== null)
+    .sort((a, b) => nextUpgradeCost(state, a) - nextUpgradeCost(state, b))
+  return cheapest ? UPGRADES[cheapest].buy(state) : state
+}
+
+export const MAX_OFFLINE_SPARKLES = Math.floor((OFFLINE.maxMs / 1000) * OFFLINE.perSecond)
+
+// 最後の保存から now までを離れていた時間とみなし、受け取り待ちのきらめきを貯める。
+// 数えた時間を二重に貯めないよう、保存時刻も now に進める。
+// 時計が戻されていたときや、時刻の記録がない古いセーブデータでは何もしない
+export function accrueOffline(state, now) {
+  const elapsed = now - state.savedAt
+  if (state.savedAt === 0 || elapsed < OFFLINE.minMs) return state
+  const gain = Math.floor((elapsed / 1000) * OFFLINE.perSecond)
+  return {
+    ...state,
+    offlineSparkles: Math.min(MAX_OFFLINE_SPARKLES, state.offlineSparkles + gain),
+    savedAt: now,
+  }
+}
+
+export function claimOffline(state) {
+  if (state.offlineSparkles === 0) return state
+  return addSparkles({ ...state, offlineSparkles: 0 }, state.offlineSparkles)
 }

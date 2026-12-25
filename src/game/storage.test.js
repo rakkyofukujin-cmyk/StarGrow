@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createInitialState } from './game.js'
-import { SAVE_KEY, loadGame, saveGame } from './storage.js'
+import { SAVE_KEY, loadGame, saveGame, stampSave } from './storage.js'
 
 function storageWith(raw = null) {
   const items = new Map(raw === null ? [] : [[SAVE_KEY, raw]])
@@ -27,6 +27,12 @@ describe('セーブ／ロード', () => {
       shootingStars: { small: 4, large: 2, gold: 1 },
       autoCollectOwned: true,
       autoCollectOn: false,
+      starHelperOwned: true,
+      starHelperOn: false,
+      autoBuyOn: true,
+      autoBuyTargets: { lightHand: true, autoCollect: false, starHelper: true },
+      offlineSparkles: 34,
+      savedAt: 1_800_000_000_000,
     }
     expect(saveGame(state, storage)).toBe(true)
     expect(loadGame(storage)).toEqual(state)
@@ -51,6 +57,12 @@ describe('セーブ／ロード', () => {
       shootingStars: { small: 0, large: 0, gold: 0 },
       autoCollectOwned: false,
       autoCollectOn: false,
+      starHelperOwned: false,
+      starHelperOn: false,
+      autoBuyOn: false,
+      autoBuyTargets: { lightHand: false, autoCollect: false, starHelper: false },
+      offlineSparkles: 0,
+      savedAt: 0,
     })
   })
 
@@ -71,6 +83,39 @@ describe('セーブ／ロード', () => {
       ...createInitialState(),
       shootingStars: { small: 0, large: 2, gold: 0 },
     })
+  })
+
+  it('v0.3の値が壊れていても安全な値に直す', () => {
+    const raw = JSON.stringify({
+      starHelperOwned: 1,
+      starHelperOn: true,
+      autoBuyOn: true,
+      autoBuyTargets: { lightHand: 'yes', starHelper: true, unknown: true },
+      offlineSparkles: 1e9,
+      savedAt: '昨日',
+    })
+    expect(loadGame(storageWith(raw))).toEqual({
+      ...createInitialState(),
+      autoBuyTargets: { lightHand: false, autoCollect: false, starHelper: true },
+      offlineSparkles: 28_800,
+    })
+  })
+
+  it('離れるときは保存時刻だけを書き換える', () => {
+    const state = { ...createInitialState(), sparkles: 7, totalSparkles: 7, savedAt: 1000 }
+    const storage = storageWith()
+    saveGame(state, storage)
+    stampSave(5000, storage)
+    expect(loadGame(storage)).toEqual({ ...state, savedAt: 5000 })
+  })
+
+  it('セーブデータがない、壊れている、使えない環境では、時刻の記録で何も壊さない', () => {
+    const [empty, broken] = [storageWith(), storageWith('{broken')]
+    stampSave(5000, empty)
+    stampSave(5000, broken)
+    expect(empty().getItem(SAVE_KEY)).toBeNull()
+    expect(broken().getItem(SAVE_KEY)).toBe('{broken')
+    expect(() => stampSave(5000, unavailable)).not.toThrow()
   })
 
   it('範囲外のひかりの手レベルは最大レベルに収める', () => {
