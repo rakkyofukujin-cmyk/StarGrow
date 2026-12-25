@@ -9,6 +9,7 @@ import {
   expectNoOverflow,
   field,
   lightHandButton as buyButton,
+  passSeconds,
   placePieces,
   readNumber,
   sparkles,
@@ -165,7 +166,9 @@ test('放置しても、フィールドをタップしただけでも増えな�
   await expect(sparkles(page)).toHaveText('508')
   if (hasTouch) await field(page).tap()
   else await field(page).click()
-  await page.clock.runFor(15_000)
+  // 3Dの描画に時間がかかるので、はじめの5秒は1コマずつ、残りの10秒は1秒ずつ進める
+  await page.clock.runFor(5000)
+  await passSeconds(page, 10)
   await expect(carry(page)).toHaveText('0 / 30')
   await expect(sparkles(page)).toHaveText('508')
 })
